@@ -34,10 +34,38 @@ function radioAddr() {
   return Number.isInteger(v) && v >= 0 && v <= 0xDF ? v : 0xA4;
 }
 
+const isAndroid = /Android/i.test(navigator.userAgent);
+const hasSerial = 'serial' in navigator;
+const hasUsb = Radio.UsbSerial.available();
+// WebUSB を使うか（自動: Android か、Web Serial が無いとき）
+function useUsb() {
+  const v = $('via').value;
+  if (v === 'usb') return true;
+  if (v === 'serial') return false;
+  return hasUsb && (isAndroid || !hasSerial);
+}
+function connNote() {
+  if (!hasSerial && !hasUsb) return 'この端末は USB の機器が使えません（Chrome・Edge で開いてください）。「デモ」で動きだけ試せます。';
+  if (useUsb()) return 'IC-705 を選びます（Android は初めの 1 回だけ許可を聞かれます）。FT8TW など IC-705 を使うアプリは先に閉じてください。「デモ」は偽の無線機で、電波は出ません。';
+  return '一覧から IC-705 の「Serial Port A (CI-V)」（IC-9700 は番号の小さいほう）を選びます。「デモ」は偽の無線機で、電波は出ません。';
+}
+
 async function connect() {
-  if (radio.connected) { await stopBeacon(); if (dvPort.demo) await dvPort.close(); await radio.close(); return; }
+  if (radio.connected) { await stopBeacon(); if (dvPort.demo || dvPort.isUsb) await dvPort.close(); await radio.close(); return; }
   try {
-    await radio.openSerial(Number($('baud').value));
+    const baud = Number($('baud').value);
+    if (useUsb()) {
+      await radio.openUsb(baud);
+      log('USB（WebUSB）で CI-V につなぎました');
+      // DV データ（USB(B)）も同じ機器なので、続けてつなぐ（選ぶ画面は出ない）
+      if (!dvPort.connected) {
+        try { await dvPort.openUsb(baud); log('USB（WebUSB）で DV データにもつなぎました'); }
+        catch (e) { log(`DV データにはつなげませんでした（${e.message}）。APRS は送れます`); }
+        setDvUi();
+      }
+    } else {
+      await radio.openSerial(baud);
+    }
     if (radio.isIc9700 && $('addr').value.toUpperCase() === 'A4') { $('addr').value = 'A2'; log('IC-9700 なので CI-V アドレスを A2 にしました'); }
     radio.addr = radioAddr();
     log(`接続しました（${$('baud').value} bps・アドレス ${$('addr').value.toUpperCase()}）`);
@@ -69,14 +97,16 @@ async function refreshFreq() {
 }
 
 function setDvUi() {
-  $('dvBtn').textContent = dvPort.connected ? '切断' : 'COM につなぐ';
-  $('dvNote').textContent = dvPort.demo ? 'デモ（電波は出ません）' : dvPort.connected ? 'つながっています' : 'IC-705 の「Serial Port B」（今は COM17）を選びます';
+  $('dvBtn').textContent = dvPort.connected ? '切断' : (useUsb() ? 'USB でつなぐ' : 'COM につなぐ');
+  $('dvNote').textContent = dvPort.demo ? 'デモ（電波は出ません）' : dvPort.isUsb ? 'USB でつながっています' : dvPort.connected ? 'つながっています'
+    : useUsb() ? '「接続」で自動でつながります（つながらなければ押してください）' : 'IC-705 の「Serial Port B」（今は COM17）を選びます';
 }
 
 function setConnUi(on) {
   $('connBtn').textContent = on ? '切断' : '接続';
   $('demoBtn').disabled = on;
   $('baud').disabled = on;
+  $('via').disabled = on;
   $('addr').disabled = on;
   if (!on) { $('freq').textContent = '--- MHz'; $('freqNote').textContent = ''; lastHz = null; }
   updateButtons();
@@ -377,11 +407,10 @@ function updateButtons() {
 // ---- はじめに ----
 function init() {
   // 1. 接続
-  const hasSerial = 'serial' in navigator;
-  $('serialNote').textContent = hasSerial
-    ? '一覧から IC-705 の「Serial Port A (CI-V)」（IC-9700 は番号の小さいほう）を選びます。「デモ」は偽の無線機で、電波は出ません。'
-    : 'この端末は USB の COM ポート（Web Serial）が使えません。「デモ」で動きだけ試せます。';
-  $('connBtn').disabled = !hasSerial;
+  $('via').value = load('via', 'auto');
+  const showVia = () => { $('serialNote').textContent = connNote(); $('connBtn').disabled = useUsb() ? !hasUsb : !hasSerial; setDvUi(); };
+  $('via').addEventListener('change', () => { save('via', $('via').value); showVia(); });
+  showVia();
   for (const b of BAUDS) $('baud').appendChild(new Option(`${b} bps`, String(b)));
   $('baud').value = load('baud', '115200');
   $('baud').addEventListener('change', () => save('baud', $('baud').value));
@@ -435,11 +464,12 @@ function init() {
   $('kind').addEventListener('change', () => { save('kind', $('kind').value); showKind(); });
   $('rep').addEventListener('change', () => save('rep', $('rep').value));
   $('autoTune').addEventListener('change', () => save('autoTune', $('autoTune').checked ? '1' : '0'));
-  $('dvBtn').disabled = !hasSerial;
+  $('dvBtn').disabled = !hasSerial && !hasUsb;
   $('dvBtn').addEventListener('click', async () => {
     if (dvPort.connected) { await dvPort.close(); return; }
     try {
-      await dvPort.open(Number($('baud').value));
+      if (useUsb()) await dvPort.openUsb(Number($('baud').value));
+      else await dvPort.open(Number($('baud').value));
       log('DV データの COM につなぎました');
     } catch (e) { log(`DV データの COM につなげませんでした（${e.message}）`); await dvPort.close(); }
     setDvUi();

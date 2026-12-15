@@ -71,7 +71,75 @@ const Radio = (() => {
     return { lat, lon, utc };
   }
 
-  // ---- CI-V の接続（本物は Web Serial、試しはデモ） ----
+  // ---- WebUSB（Android 用）。IC-705 の USB は CDC-ACM が 2 組: 口 0・1 = CI-V（パソコンの COM16）、口 2・3 = USB(B)（COM17）----
+  // 2026-12-15 Android の Chrome で確かめた（usbcheck）。1 台の機器を CI-V と DV データで分け合う。
+  const usbShared = { dev: null, users: 0 };
+  class UsbSerial {
+    constructor(ctlIfc, dataIfc, log) { this.ctlIfc = ctlIfc; this.dataIfc = dataIfc; this.log = log || (() => {}); this.dev = null; this.isOpen = false; }
+    static available() { return typeof navigator !== 'undefined' && 'usb' in navigator; }
+    static async device() {
+      if (usbShared.dev) return usbShared.dev;
+      let dev = (await navigator.usb.getDevices()).find((d) => d.vendorId === 0x0C26);
+      if (!dev) dev = await navigator.usb.requestDevice({ filters: [{ vendorId: 0x0C26 }] });
+      if (!dev.opened) await dev.open();
+      if (!dev.configuration) await dev.selectConfiguration(dev.configurations[0].configurationValue);
+      usbShared.dev = dev;
+      return dev;
+    }
+    async open(baud, onBytes, onEnd) {
+      const dev = await UsbSerial.device();
+      const ifc = dev.configuration.interfaces.find((i) => i.interfaceNumber === this.dataIfc);
+      if (!ifc) throw new Error(`USB の口 ${this.dataIfc} がありません`);
+      const eps = ifc.alternates[0].endpoints;
+      const epIn = eps.find((e) => e.type === 'bulk' && e.direction === 'in');
+      const epOut = eps.find((e) => e.type === 'bulk' && e.direction === 'out');
+      if (!epIn || !epOut) throw new Error(`USB の口 ${this.dataIfc} はシリアルではありません`);
+      this.epIn = epIn.endpointNumber; this.epOut = epOut.endpointNumber;
+      usbShared.users++;
+      this.dev = dev; this.isOpen = true;
+      try {
+        await dev.claimInterface(this.ctlIfc);
+        await dev.claimInterface(this.dataIfc);
+      } catch (e) { await this.close(); throw new Error(`USB の口を使えません（ほかのアプリが使っていたら閉じてください。${e.message}）`); }
+      const lc = new ArrayBuffer(7); const v = new DataView(lc);
+      v.setUint32(0, baud, true); v.setUint8(4, 0); v.setUint8(5, 0); v.setUint8(6, 8);
+      const ctl = (request, value, data) => dev.controlTransferOut({ requestType: 'class', recipient: 'interface', request, value, index: this.ctlIfc }, data);
+      try {
+        await ctl(0x20, 0, lc);       // SET_LINE_CODING（速さ・8N1）
+        await ctl(0x22, 0x0000);      // DTR・RTS をオフ（USB SEND などで送信にならないように）
+      } catch (e) { this.log(`USB の設定ができませんでした（${e.message}）。そのまま使います`); }
+      this.loop(onBytes, onEnd);
+    }
+    async loop(onBytes, onEnd) {
+      while (this.isOpen) {
+        try {
+          const r = await this.dev.transferIn(this.epIn, 64);
+          if (r.status === 'stall') { await this.dev.clearHalt('in', this.epIn); continue; }
+          if (r.data && r.data.byteLength) onBytes(new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength));
+        } catch (e) {
+          if (this.isOpen) { this.log(`USB が読めなくなりました（${e.message}）`); onEnd(); }
+          return;
+        }
+      }
+    }
+    async write(u8) {
+      if (!this.isOpen) throw new Error('USB につないでいません');
+      const r = await this.dev.transferOut(this.epOut, u8);
+      if (r.status !== 'ok') throw new Error(`USB に送れませんでした（${r.status}）`);
+    }
+    async close() {
+      if (!this.isOpen) return;
+      this.isOpen = false;
+      for (const n of [this.dataIfc, this.ctlIfc]) { try { await this.dev.releaseInterface(n); } catch (e) { /* 無視 */ } }
+      usbShared.users = Math.max(0, usbShared.users - 1);
+      if (!usbShared.users && usbShared.dev) {
+        const d = usbShared.dev; usbShared.dev = null;
+        try { await d.close(); } catch (e) { /* 無視 */ }
+      }
+    }
+  }
+
+  // ---- CI-V の接続（本物は Web Serial か WebUSB、試しはデモ） ----
   class CivLink {
     constructor({ log, onClose }) {
       this.log = log || (() => {});
@@ -82,6 +150,15 @@ const Radio = (() => {
       this.isIc9700 = false;
     }
     get connected() { return !!(this.writer || this.demo); }
+
+    // Android: WebUSB の口 0・1
+    async openUsb(baud) {
+      const u = new UsbSerial(0, 1, this.log);
+      this.usb = u;
+      await u.open(baud, (b) => this.onBytes(b), () => { if (this.usb === u) this.close(); });
+      this.isIc9700 = false;
+      this.writer = { write: (bytes) => u.write(bytes), releaseLock() {} };
+    }
 
     async openSerial(baud) {
       this.port = await navigator.serial.requestPort({ filters: FILTERS });
@@ -121,10 +198,15 @@ const Radio = (() => {
         try { this.writer.releaseLock(); } catch (e) { /* 無視 */ }
         try { await p.close(); } catch (e) { /* 無視 */ }
       }
+      const u = this.usb;
+      this.usb = null;
+      if (u) await u.close();
       const was = this.connected;
       this.writer = null; this.reader = null; this.demo = null;
       if (was) this.onClose();
     }
+
+    get isUsb() { return !!this.usb; }
 
     onBytes(bytes) {
       for (const b of bytes) {
@@ -133,7 +215,8 @@ const Radio = (() => {
         const s = this.rxBuf.lastIndexOf(0xFE, this.rxBuf.length - 2);
         const frame = s >= 1 && this.rxBuf[s - 1] === 0xFE ? this.rxBuf.slice(s - 1) : null;
         this.rxBuf = [];
-        if (!frame || frame.length < 6 || frame[2] !== CTRL) continue;   // 自分の送ったもののこだまは見ない
+        // 自分あて（E0）と、ダイヤルを回したときなどに本体から来る知らせ（00 あて）だけを見る。自分の送ったもののこだまは見ない
+        if (!frame || frame.length < 6 || (frame[2] !== CTRL && frame[2] !== 0x00)) continue;
         const body = frame.slice(4, -1);
         this.waiters = this.waiters.filter((w) => { if (w.match(body)) { w.resolve(body); return false; } return true; });
       }
@@ -156,9 +239,13 @@ const Radio = (() => {
       });
     }
 
+    // 03 の返事か、本体から来る周波数の知らせ（00）。来なければもう一度送る
     async readFreq() {
-      const b = await this.ask([0x03], (x) => x[0] === 0x03 && x.length >= 6);
-      return b ? bcdToHz(b.slice(1, 6)) : null;
+      for (let i = 0; i < 2; i++) {
+        const b = await this.ask([0x03], (x) => (x[0] === 0x03 || x[0] === 0x00) && x.length >= 6);
+        if (b) return bcdToHz(b.slice(1, 6));
+      }
+      return null;
     }
 
     // { lat, lon, utc } / 'nofix'（GPS はあるが位置なし）/ 'none'（GPS の命令が無い機種）/ null（返事なし）
@@ -239,6 +326,14 @@ const Radio = (() => {
   class DataPort {
     constructor({ log, onClose }) { this.log = log || (() => {}); this.onClose = onClose || (() => {}); this.port = null; this.writer = null; this.reader = null; this.demo = false; }
     get connected() { return !!(this.writer || this.demo); }
+    // Android: WebUSB の口 2・3（CI-V と同じ機器を分け合う）
+    async openUsb(baud) {
+      const u = new UsbSerial(2, 3, this.log);
+      this.usb = u;
+      await u.open(baud, () => {}, () => { if (this.usb === u) this.close(); });
+      this.writer = { write: (bytes) => u.write(bytes), releaseLock() {} };
+    }
+    get isUsb() { return !!this.usb; }
     async open(baud) {
       this.port = await navigator.serial.requestPort({ filters: FILTERS });
       await this.port.open({ baudRate: baud, bufferSize: 4096 });
@@ -265,6 +360,9 @@ const Radio = (() => {
         try { this.writer.releaseLock(); } catch (e) { /* 無視 */ }
         try { await p.close(); } catch (e) { /* 無視 */ }
       }
+      const u = this.usb;
+      this.usb = null;
+      if (u) await u.close();
       const was = this.connected;
       this.writer = null; this.reader = null; this.demo = false;
       if (was) this.onClose();
@@ -341,7 +439,7 @@ const Radio = (() => {
     }
   }
 
-  return { CivLink, DataPort, AudioOut, decodeGps, encodeLat, encodeLon, bcdToHz, hzToBcd, hex, sleep };
+  return { CivLink, DataPort, UsbSerial, AudioOut, decodeGps, encodeLat, encodeLon, bcdToHz, hzToBcd, hex, sleep };
 })();
 
 if (typeof module !== 'undefined') module.exports = Radio;

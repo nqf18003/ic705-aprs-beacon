@@ -130,9 +130,9 @@ async function setup(kind, num, baud) {
 }
 
 function decodeFreq(bytes, addr) {
-  // FE FE E0 <addr> 03 または 00 <5 バイト BCD> FD
+  // FE FE E0 <addr> 03 <5 バイト BCD> FD（返事）、または FE FE 00 <addr> 00 …（ダイヤルを回したときの本体からの知らせ）
   for (let i = 0; i + 10 < bytes.length; i++) {
-    if (bytes[i] === 0xFE && bytes[i + 1] === 0xFE && bytes[i + 2] === 0xE0 && bytes[i + 3] === addr
+    if (bytes[i] === 0xFE && bytes[i + 1] === 0xFE && (bytes[i + 2] === 0xE0 || bytes[i + 2] === 0x00) && bytes[i + 3] === addr
       && (bytes[i + 4] === 0x03 || bytes[i + 4] === 0x00) && bytes[i + 10] === 0xFD) {
       let hz = 0;
       for (let k = 4; k >= 0; k--) {
