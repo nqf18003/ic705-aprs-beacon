@@ -1,0 +1,347 @@
+// 無線機（IC-705・IC-9700）と USB（Web Serial）で CI-V をやり取りする部品と、音を出す部品。画面にはさわらない。
+// 試験ページ（app.js）は前からの自分のコードのまま。ビーコン（beacon.js）がこれを使う。
+'use strict';
+
+const Radio = (() => {
+  const CTRL = 0xE0;
+  // 接続の一覧に出す機器: IC-705（Icom 0C26）と IC-9700（Silicon Labs CP210x）
+  const FILTERS = [{ usbVendorId: 0x0C26 }, { usbVendorId: 0x10C4, usbProductId: 0xEA60 }];
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const hex = (arr) => Array.from(arr, (b) => b.toString(16).toUpperCase().padStart(2, '0')).join(' ');
+
+  // 周波数（BCD 5 バイト、下の桁から）
+  function bcdToHz(b) {
+    let hz = 0;
+    for (let i = 4; i >= 0; i--) hz = hz * 100 + (b[i] >> 4) * 10 + (b[i] & 0x0F);
+    return hz;
+  }
+  function hzToBcd(hz) {
+    const out = [];
+    for (let i = 0; i < 5; i++) { const two = hz % 100; out.push(((two / 10 | 0) << 4) | (two % 10)); hz = Math.floor(hz / 100); }
+    return out;
+  }
+
+  // ---- GPS（CI-V 23 00「自分の位置」。データ 27 バイト、IC-705 CI-V リファレンスの p.21 の並び） ----
+  // 緯度 5 バイト: [度10 度1][分10 分1][分.1 分.01][分.001 0][0 N=1/S=0]
+  // 経度 6 バイト: [0 度100][度10 度1][分10 分1][分.1 分.01][分.001 0][0 E=1/W=0]
+  // 測れていない（電源を入れてから一度も）ときは FF で埋まる → 数字でないので「位置なし」になる
+  function nibbles(bytes) {
+    const out = [];
+    for (const b of bytes) {
+      const hi = b >> 4, lo = b & 0x0F;
+      if (hi > 9 || lo > 9) return null;
+      out.push(hi, lo);
+    }
+    return out;
+  }
+  function decodeLat(b) {
+    const n = nibbles(b.slice(0, 4));
+    if (!n || (b[4] >> 4) !== 0 || (b[4] & 0x0F) > 1) return null;
+    const v = n[0] * 10 + n[1] + ((n[2] * 10 + n[3]) * 1000 + n[4] * 100 + n[5] * 10 + n[6]) / 60000;
+    return (b[4] & 0x0F) ? v : -v;
+  }
+  function decodeLon(b) {
+    const n = nibbles(b.slice(0, 5));
+    if (!n || (b[5] >> 4) !== 0 || (b[5] & 0x0F) > 1) return null;
+    const v = n[1] * 100 + n[2] * 10 + n[3] + ((n[4] * 10 + n[5]) * 1000 + n[6] * 100 + n[7] * 10 + n[8]) / 60000;
+    return (b[5] & 0x0F) ? v : -v;
+  }
+  // デモ用に、位置を同じ並びにする
+  function encodeLat(v) {
+    const s = v >= 0 ? 1 : 0; v = Math.abs(v);
+    const d = Math.floor(v), mt = Math.round((v - d) * 60000);   // 分の 1/1000
+    const m = Math.floor(mt / 1000), f = mt % 1000;
+    const b = (hi, lo) => (hi << 4) | lo;
+    return [b(d / 10 | 0, d % 10), b(m / 10 | 0, m % 10), b(f / 100 | 0, (f / 10 | 0) % 10), b(f % 10, 0), s];
+  }
+  function encodeLon(v) {
+    const s = v >= 0 ? 1 : 0; v = Math.abs(v);
+    const d = Math.floor(v), mt = Math.round((v - d) * 60000);
+    const m = Math.floor(mt / 1000), f = mt % 1000;
+    const b = (hi, lo) => (hi << 4) | lo;
+    return [b(0, d / 100 | 0), b((d / 10 | 0) % 10, d % 10), b(m / 10 | 0, m % 10), b(f / 100 | 0, (f / 10 | 0) % 10), b(f % 10, 0), s];
+  }
+  // 23 00 の返事のデータ（27 バイト）→ { lat, lon, utc }。位置が無ければ null
+  function decodeGps(data) {
+    if (!data || data.length < 27) return null;
+    const lat = decodeLat(data.slice(0, 5)), lon = decodeLon(data.slice(5, 11));
+    if (lat == null || lon == null) return null;
+    const t = nibbles(data.slice(20, 27));   // 年 4 桁・月・日・時・分・秒（UTC）
+    const utc = t ? `${t.slice(0, 4).join('')}-${t[4]}${t[5]}-${t[6]}${t[7]} ${t[8]}${t[9]}:${t[10]}${t[11]}:${t[12]}${t[13]}` : '';
+    return { lat, lon, utc };
+  }
+
+  // ---- CI-V の接続（本物は Web Serial、試しはデモ） ----
+  class CivLink {
+    constructor({ log, onClose }) {
+      this.log = log || (() => {});
+      this.onClose = onClose || (() => {});
+      this.addr = 0xA4;
+      this.port = null; this.writer = null; this.reader = null; this.demo = null;
+      this.rxBuf = []; this.waiters = [];
+      this.isIc9700 = false;
+    }
+    get connected() { return !!(this.writer || this.demo); }
+
+    async openSerial(baud) {
+      this.port = await navigator.serial.requestPort({ filters: FILTERS });
+      const info = this.port.getInfo ? this.port.getInfo() : {};
+      this.isIc9700 = info.usbVendorId === 0x10C4;
+      await this.port.open({ baudRate: baud, bufferSize: 4096 });
+      // DTR・RTS はオフ（本体の USB SEND などに使われていると送信になってしまうため）
+      try { await this.port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch (e) { this.log(`DTR・RTS をオフにできませんでした（${e.message}）`); }
+      this.writer = this.port.writable.getWriter();
+      this.reader = this.port.readable.getReader();
+      this.readLoop();
+    }
+
+    async readLoop() {
+      try {
+        for (;;) {
+          const { value, done } = await this.reader.read();
+          if (done) break;
+          if (value && value.length) this.onBytes(value); else await sleep(20);
+        }
+      } catch (e) { this.log(`読めなくなりました（${e.message}）`); }
+      if (this.port) await this.close();
+    }
+
+    openDemo() {
+      this.demo = new DemoRadio((bytes) => this.onBytes(bytes));
+      this.isIc9700 = false;
+      this.log('デモの無線機につなぎました（電波は出ません）');
+    }
+
+    async close() {
+      const p = this.port;
+      this.port = null;
+      if (p) {
+        try { await this.reader.cancel(); } catch (e) { /* 無視 */ }
+        try { this.reader.releaseLock(); } catch (e) { /* 無視 */ }
+        try { this.writer.releaseLock(); } catch (e) { /* 無視 */ }
+        try { await p.close(); } catch (e) { /* 無視 */ }
+      }
+      const was = this.connected;
+      this.writer = null; this.reader = null; this.demo = null;
+      if (was) this.onClose();
+    }
+
+    onBytes(bytes) {
+      for (const b of bytes) {
+        this.rxBuf.push(b);
+        if (b !== 0xFD) continue;
+        const s = this.rxBuf.lastIndexOf(0xFE, this.rxBuf.length - 2);
+        const frame = s >= 1 && this.rxBuf[s - 1] === 0xFE ? this.rxBuf.slice(s - 1) : null;
+        this.rxBuf = [];
+        if (!frame || frame.length < 6 || frame[2] !== CTRL) continue;   // 自分の送ったもののこだまは見ない
+        const body = frame.slice(4, -1);
+        this.waiters = this.waiters.filter((w) => { if (w.match(body)) { w.resolve(body); return false; } return true; });
+      }
+    }
+
+    async send(cmd) {
+      const bytes = [0xFE, 0xFE, this.addr, CTRL, ...cmd, 0xFD];
+      if (this.demo) return this.demo.write(bytes);
+      if (!this.writer) throw new Error('接続していません');
+      await this.writer.write(new Uint8Array(bytes));
+    }
+
+    // 送って返事を待つ（来なければ null）
+    ask(cmd, match, ms = 1000) {
+      return new Promise((resolve) => {
+        const w = { match, resolve };
+        this.waiters.push(w);
+        setTimeout(() => { if (this.waiters.includes(w)) { this.waiters = this.waiters.filter((x) => x !== w); resolve(null); } }, ms);
+        this.send(cmd).catch((e) => { this.log(`送れませんでした（${e.message}）`); });
+      });
+    }
+
+    async readFreq() {
+      const b = await this.ask([0x03], (x) => x[0] === 0x03 && x.length >= 6);
+      return b ? bcdToHz(b.slice(1, 6)) : null;
+    }
+
+    // { lat, lon, utc } / 'nofix'（GPS はあるが位置なし）/ 'none'（GPS の命令が無い機種）/ null（返事なし）
+    async readGps() {
+      const b = await this.ask([0x23, 0x00], (x) => (x[0] === 0x23 && x[1] === 0x00) || x[0] === 0xFA);
+      if (!b) return null;
+      if (b[0] === 0xFA) return 'none';
+      return decodeGps(b.slice(2)) || 'nofix';
+    }
+
+    // スケルチが開いている（だれかが送信中）なら true。分からなければ null
+    async squelchOpen() {
+      const b = await this.ask([0x15, 0x01], (x) => (x[0] === 0x15 && x[1] === 0x01) || x[0] === 0xFA, 600);
+      if (!b || b[0] === 0xFA || b.length < 3) return null;
+      return b[2] === 0x01;
+    }
+
+    // 設定の命令を送り、FB（受け付けた）なら true
+    async cmdOk(cmd) {
+      const b = await this.ask(cmd, (x) => x[0] === 0xFB || x[0] === 0xFA, 800);
+      return !!b && b[0] === 0xFB;
+    }
+    // 読む命令。返事の中身（命令の後ろ）か null
+    async read(cmd, ms = 800) {
+      const n = cmd.length;
+      const b = await this.ask(cmd, (x) => (x.length > n && cmd.every((c, i) => x[i] === c)) || x[0] === 0xFA, ms);
+      return b && b[0] !== 0xFA ? b.slice(n) : null;
+    }
+
+    setFreq(hz) { return this.cmdOk([0x05, ...hzToBcd(hz)]); }
+    // 26 00: 今の VFO の [モード, DATA, フィルター]。FM=05・DV=17
+    readMode() { return this.read([0x26, 0x00]); }
+    setMode(mode, data, fil) { return this.cmdOk([0x26, 0x00, mode, data, fil]); }
+    setModeOnly(mode) { return this.cmdOk([0x06, mode]); }
+    // 0F: 10=シンプレックス・11=マイナス・12=プラス
+    async readDuplex() { const b = await this.read([0x0F]); return b && b.length ? b[0] : null; }
+    setDuplex(v) { return this.cmdOk([0x0F, v]); }
+    // 0C・0D: 送信のずれ（100 Hz 単位の BCD、3 バイト、下の桁から）
+    async readOffset() {
+      const b = await this.read([0x0C]);
+      if (!b || b.length < 3) return null;
+      let v = 0;
+      for (let i = b.length - 1; i >= 0; i--) v = v * 100 + (b[i] >> 4) * 10 + (b[i] & 0x0F);
+      return v * 100;
+    }
+    setOffset(hz) {
+      let v = Math.round(hz / 100);
+      const out = [];
+      for (let i = 0; i < 3; i++) { const two = v % 100; out.push(((two / 10 | 0) << 4) | (two % 10)); v = Math.floor(v / 100); }
+      return this.cmdOk([0x0D, ...out]);
+    }
+    // 1F 01: D-STAR の送信のコールサイン（相手先・RPT1・RPT2 の 8 文字ずつ）
+    async readDvCalls() {
+      const b = await this.read([0x1F, 0x01]);
+      return b && b.length >= 24 ? String.fromCharCode(...b.slice(0, 24)) : null;
+    }
+    setDvCalls(ur, r1, r2) {
+      const pad = (s) => (s + '        ').slice(0, 8);
+      const text = pad(ur) + pad(r1) + pad(r2);
+      return this.cmdOk([0x1F, 0x01, ...[...text].map((c) => c.charCodeAt(0))]);
+    }
+
+    // 送信（true）・受信（false）。本体が受け付けたら true
+    async ptt(on) {
+      const b = await this.ask([0x1C, 0x00, on ? 0x01 : 0x00], (x) => x[0] === 0xFB || x[0] === 0xFA, 600);
+      return !!b && b[0] === 0xFB;
+    }
+
+    // ページを閉じるときなど、返事を待たずに受信へ戻す
+    pttOffNow() {
+      const bytes = new Uint8Array([0xFE, 0xFE, this.addr, CTRL, 0x1C, 0x00, 0x00, 0xFD]);
+      if (this.demo) this.demo.write(Array.from(bytes));
+      else if (this.writer) this.writer.write(bytes).catch(() => {});
+    }
+  }
+
+  // USB の B（DV データ）: 送信中に流した文字が D-STAR の遅いデータに載る。読んだものは捨てる
+  class DataPort {
+    constructor({ log, onClose }) { this.log = log || (() => {}); this.onClose = onClose || (() => {}); this.port = null; this.writer = null; this.reader = null; this.demo = false; }
+    get connected() { return !!(this.writer || this.demo); }
+    async open(baud) {
+      this.port = await navigator.serial.requestPort({ filters: FILTERS });
+      await this.port.open({ baudRate: baud, bufferSize: 4096 });
+      try { await this.port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch (e) { /* 無視 */ }
+      this.writer = this.port.writable.getWriter();
+      this.reader = this.port.readable.getReader();
+      (async () => {
+        try { for (;;) { const { value, done } = await this.reader.read(); if (done) break; if (!value || !value.length) await sleep(20); } } catch (e) { /* 無視 */ }
+        if (this.port) await this.close();
+      })();
+    }
+    openDemo() { this.demo = true; this.sentText = ''; }
+    async write(text) {
+      if (this.demo) { this.sentText += text; return; }
+      if (!this.writer) throw new Error('DV データの COM ポートにつないでいません');
+      await this.writer.write(new Uint8Array([...text].map((c) => c.charCodeAt(0) & 0x7F)));
+    }
+    async close() {
+      const p = this.port;
+      this.port = null;
+      if (p) {
+        try { await this.reader.cancel(); } catch (e) { /* 無視 */ }
+        try { this.reader.releaseLock(); } catch (e) { /* 無視 */ }
+        try { this.writer.releaseLock(); } catch (e) { /* 無視 */ }
+        try { await p.close(); } catch (e) { /* 無視 */ }
+      }
+      const was = this.connected;
+      this.writer = null; this.reader = null; this.demo = false;
+      if (was) this.onClose();
+    }
+  }
+
+  // 偽の無線機（144.660 MHz・FM、GPS は東京駅、スケルチは閉じている）
+  class DemoRadio {
+    constructor(reply) {
+      this.reply = (arr) => setTimeout(() => reply(new Uint8Array([0xFE, 0xFE, CTRL, 0xA4, ...arr, 0xFD])), 30);
+      this.hz = 145_000_000; this.tx = false; this.busyUntil = 0;
+      this.mode = [0x05, 0x00, 0x01]; this.dup = 0x10; this.offset = [0x00, 0x00, 0x06]; this.calls = 'CQCQCQ                  ';
+    }
+    write(bytes) {
+      const c = bytes.slice(4, -1);
+      if (c[0] === 0x03) this.reply([0x03, ...hzToBcd(this.hz)]);
+      else if (c[0] === 0x05) { this.hz = bcdToHz(c.slice(1, 6)); this.reply([0xFB]); }
+      else if (c[0] === 0x26 && c.length === 2) this.reply([0x26, 0x00, ...this.mode]);
+      else if (c[0] === 0x26) { this.mode = c.slice(2, 5); this.reply([0xFB]); }
+      else if (c[0] === 0x06) { this.mode = [c[1], 0x00, 0x01]; this.reply([0xFB]); }
+      else if (c[0] === 0x0F && c.length === 1) this.reply([0x0F, this.dup]);
+      else if (c[0] === 0x0F) { this.dup = c[1]; this.reply([0xFB]); }
+      else if (c[0] === 0x0C) this.reply([0x0C, ...this.offset]);
+      else if (c[0] === 0x0D) { this.offset = c.slice(1, 4); this.reply([0xFB]); }
+      else if (c[0] === 0x1F && c[1] === 0x01 && c.length === 2) this.reply([0x1F, 0x01, ...[...this.calls].map((x) => x.charCodeAt(0))]);
+      else if (c[0] === 0x1F && c[1] === 0x01) { this.calls = String.fromCharCode(...c.slice(2, 26)); this.reply([0xFB]); }
+      else if (c[0] === 0x23 && c[1] === 0x00) {
+        const now = new Date();
+        const two = (n) => ((n / 10 | 0) << 4) | (n % 10);
+        const y = now.getUTCFullYear();
+        const data = [...encodeLat(35.6812), ...encodeLon(139.7671), ...new Array(9).fill(0),
+          two(y / 100 | 0), two(y % 100), two(now.getUTCMonth() + 1), two(now.getUTCDate()), two(now.getUTCHours()), two(now.getUTCMinutes()), two(now.getUTCSeconds())];
+        this.reply([0x23, 0x00, ...data]);
+      } else if (c[0] === 0x15 && c[1] === 0x01) this.reply([0x15, 0x01, Date.now() < this.busyUntil ? 0x01 : 0x00]);
+      else if (c[0] === 0x1C && c[1] === 0x00) { this.tx = c[2] === 0x01; this.reply([0xFB]); }
+      else this.reply([0xFA]);
+    }
+  }
+
+  // ---- 音を出す（出し先を選べるときは選ぶ） ----
+  class AudioOut {
+    constructor({ log }) { this.log = log || (() => {}); this.devId = ''; this.volume = 0.5; this.current = null; }
+    static canPickDevice() { return typeof HTMLMediaElement !== 'undefined' && 'setSinkId' in HTMLMediaElement.prototype; }
+
+    async listDevices() {
+      try {
+        const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+        s.getTracks().forEach((t) => t.stop());
+      } catch (e) { this.log(`マイクの許可がないので、名前が出ないことがあります（${e.name}）`); }
+      const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audiooutput' && d.deviceId && d.deviceId !== 'default');
+      return devs.map((d) => ({ id: d.deviceId, label: d.label || `（名前なし ${d.deviceId.slice(0, 6)}）` }));
+    }
+
+    stop() {
+      if (this.current) { const a = this.current; this.current = null; a.pause(); a.dispatchEvent(new Event('ended')); }
+    }
+
+    // 鳴らし終わる（または止める）まで待つ
+    async play(samples, rate) {
+      this.stop();
+      const url = URL.createObjectURL(new Blob([APRS.toWav(samples, rate)], { type: 'audio/wav' }));
+      const a = new Audio(url);
+      a.volume = this.volume;
+      if (this.devId && a.setSinkId) {
+        try { await a.setSinkId(this.devId); } catch (e) { this.log(`出し先を選べませんでした（${e.name}）。いつもの出し先に出します`); }
+      }
+      this.current = a;
+      const done = new Promise((r) => a.addEventListener('ended', r, { once: true }));
+      try { await a.play(); } catch (e) { this.log(`音を出せませんでした（${e.message}）`); this.current = null; URL.revokeObjectURL(url); return false; }
+      await done;
+      if (this.current === a) this.current = null;
+      URL.revokeObjectURL(url);
+      return true;
+    }
+  }
+
+  return { CivLink, DataPort, AudioOut, decodeGps, encodeLat, encodeLon, bcdToHz, hzToBcd, hex, sleep };
+})();
+
+if (typeof module !== 'undefined') module.exports = Radio;

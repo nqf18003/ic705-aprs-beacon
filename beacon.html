@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IC-705 APRS ビーコン</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>IC-705 APRS ビーコン</h1>
+  <p class="note">決まった間隔で、自分の位置を APRS（144.660 MHz・1200 bps）で送ります。音は USB ケーブルで無線機へ、送信の切り替えは USB の CI-V で行います。
+    <a href="index.html">音の試験ページ</a></p>
+
+  <section>
+    <h2>1. 無線機につなぐ</h2>
+    <div class="row">
+      <label for="baud">速さ</label>
+      <select id="baud"></select>
+      <label for="addr">CI-V アドレス</label>
+      <input id="addr" type="text" value="A4" size="3" maxlength="2" spellcheck="false">
+      <button id="connBtn" type="button">接続</button>
+      <button id="demoBtn" type="button">デモ</button>
+    </div>
+    <p class="note" id="serialNote"></p>
+    <div class="row">
+      <span class="freq" id="freq">--- MHz</span>
+      <span class="note" id="freqNote"></span>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. 音の出し先と大きさ</h2>
+    <div class="row">
+      <button id="devBtn" type="button">出し先の一覧を読む</button>
+      <select id="devSel" aria-label="音の出し先"><option value="">いつもの出し先</option></select>
+    </div>
+    <p class="note">IC-705 は「スピーカー (USB Audio CODEC)」、IC-9700 は「スピーカー (2- USB Audio CODEC)」（このパソコンの場合）。</p>
+    <div class="row">
+      <label for="vol">大きさ</label>
+      <input id="vol" type="range" min="1" max="100" value="50">
+      <span id="volVal">50%</span>
+    </div>
+  </section>
+
+  <section>
+    <h2>3. ビーコンの中身</h2>
+    <div class="grid">
+      <label for="call">コールサイン</label>
+      <input id="call" type="text" placeholder="例 JA1ABC-7" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <label for="path">経路</label>
+      <select id="path">
+        <option value="">なし（デジピーターに中継させない）</option>
+        <option value="WIDE1-1" selected>WIDE1-1</option>
+        <option value="WIDE1-1,WIDE2-1">WIDE1-1,WIDE2-1</option>
+      </select>
+      <label for="src">位置</label>
+      <select id="src">
+        <option value="radio">無線機の GPS（IC-705）</option>
+        <option value="device">この端末の GPS</option>
+        <option value="fixed">下の緯度・経度のまま</option>
+      </select>
+      <label for="lat">緯度</label>
+      <input id="lat" type="text" inputmode="decimal" placeholder="例 35.6812">
+      <label for="lon">経度</label>
+      <input id="lon" type="text" inputmode="decimal" placeholder="例 139.7671">
+      <span></span>
+      <div>
+        <div class="row"><button id="posBtn" type="button">今の位置を読む</button><span id="posNote" class="note"></span></div>
+        <label class="check"><input id="keepPos" type="checkbox"> この位置を覚える（この端末のブラウザーの中だけ）</label>
+      </div>
+      <label for="sym">記号</label>
+      <select id="sym">
+        <option value="/;">キャンプ・移動運用</option>
+        <option value="/[">人（歩き）</option>
+        <option value="/>">車</option>
+        <option value="/-">家</option>
+        <option value="/b">自転車</option>
+        <option value="/<">バイク</option>
+      </select>
+      <label for="comment">コメント</label>
+      <input id="comment" type="text" maxlength="43" placeholder="半角の英数字（43 文字まで）" spellcheck="false">
+      <label for="txd">出だしの長さ</label>
+      <div class="row"><select id="txd"><option>200</option><option selected>300</option><option>500</option><option>800</option></select> ms</div>
+    </div>
+    <pre id="pkt" class="pkt">（コールサインと位置がそろうと、ここに送る文が出ます）</pre>
+  </section>
+
+  <section>
+    <h2>4. 送り方</h2>
+    <div class="grid">
+      <label for="kind">種類</label>
+      <select id="kind">
+        <option value="aprs">APRS（144.660 MHz・FM-D・音）</option>
+        <option value="dprs">D-PRS（D-STAR のレピーター・DV・文字）</option>
+      </select>
+    </div>
+    <label class="check"><input id="autoTune" type="checkbox" checked> 送る前に周波数とモードを合わせ、送ったら元の周波数・モードに戻す（無線機は VFO にしておく）</label>
+    <div id="dprsBox" hidden>
+      <div class="grid">
+        <label for="rep">レピーター</label>
+        <select id="rep"></select>
+        <label>DV データ</label>
+        <div class="row"><button id="dvBtn" type="button">COM につなぐ</button><span id="dvNote" class="note">IC-705 の「Serial Port B」（今は COM17）を選びます</span></div>
+      </div>
+      <p class="note">IC-705 の設定: 「USB(B)端子機能」を「DVデータ」、GPS の送信（GPS TX Mode）は「OFF」（本体が自分で位置を入れないように）。
+        D-PRS の文はこのページが作って、送信の間に COM17 から流し込みます。周波数は アイコムの D-STAR のページ（2026 年 11 月更新）による。出かける前に確かめてください。</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>5. 送る</h2>
+    <div class="grid">
+      <label for="every">間隔</label>
+      <div class="row"><select id="every">
+        <option value="2">2 分</option><option value="5">5 分</option><option value="10" selected>10 分</option>
+        <option value="20">20 分</option><option value="30">30 分</option></select>
+        <span class="note">固定・移動運用は 10 分以上が目安です</span></div>
+      <label for="maxCount">回数</label>
+      <div class="row"><select id="maxCount">
+        <option value="1">1 回</option><option value="3">3 回</option><option value="6" selected>6 回</option>
+        <option value="12">12 回</option><option value="36">36 回</option></select>
+        <span class="note">送ったら止まります（つけっぱなし防止）</span></div>
+    </div>
+    <label class="check"><input id="waitClear" type="checkbox" checked> だれかが送信中（スケルチが開いている）なら、空くまで待つ（最大 15 秒）</label>
+    <label class="check"><input id="txOk" type="checkbox"> 送信してよい（周波数・出力・アンテナを確かめた）</label>
+    <div class="row">
+      <button id="startBtn" type="button" class="tx" disabled>ビーコン開始</button>
+      <button id="nowBtn" type="button" class="tx" disabled>今すぐ 1 回</button>
+      <button id="stopBtn" type="button" disabled>停止</button>
+    </div>
+    <div class="row">
+      <span class="freq" id="state">止まっています</span>
+    </div>
+    <p class="note">開始するとすぐ 1 回送り、そのあと間隔ごとに送ります。動いている間は画面を消さないでください（スマホは画面を消すと止まります）。</p>
+  </section>
+
+  <section>
+    <h2>送った記録</h2>
+    <pre id="sent" class="log"></pre>
+  </section>
+
+  <section>
+    <h2>記録</h2>
+    <pre id="log" class="log"></pre>
+  </section>
+</main>
+<script src="aprs.js"></script>
+<script src="radio.js"></script>
+<script src="beacon.js"></script>
+</body>
+</html>
