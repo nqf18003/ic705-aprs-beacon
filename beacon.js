@@ -1,0 +1,468 @@
+// IC-705 APRS ビーコン: 決まった間隔で位置を送る
+'use strict';
+
+const $ = (id) => document.getElementById(id);
+const LS = 'ic705beacon.';
+const RATE = 48000;
+const BAUDS = [4800, 9600, 19200, 38400, 57600, 115200];
+const { sleep } = Radio;
+
+function load(k, d) { try { const v = localStorage.getItem(LS + k); return v == null ? d : v; } catch (e) { return d; } }
+function save(k, v) { try { localStorage.setItem(LS + k, v); } catch (e) { /* 覚えられなくても動く */ } }
+function forget(k) { try { localStorage.removeItem(LS + k); } catch (e) { /* 無視 */ } }
+
+const two = (n) => String(n).padStart(2, '0');
+const clock = (d = new Date()) => `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
+function log(msg) {
+  const el = $('log');
+  el.textContent += `${clock()} ${msg}\n`;
+  el.scrollTop = el.scrollHeight;
+}
+function sentLog(msg) {
+  const el = $('sent');
+  el.textContent += `${clock()} ${msg}\n`;
+  el.scrollTop = el.scrollHeight;
+}
+
+const radio = new Radio.CivLink({ log, onClose: () => { log('切断しました'); if (running) stopBeacon('無線機との接続が切れたので止めました'); setConnUi(false); } });
+const audio = new Radio.AudioOut({ log });
+const dvPort = new Radio.DataPort({ log, onClose: () => { log('DV データの COM を切断しました'); setDvUi(); } });
+
+// ---- 1. 接続 ----
+function radioAddr() {
+  const v = parseInt($('addr').value, 16);
+  return Number.isInteger(v) && v >= 0 && v <= 0xDF ? v : 0xA4;
+}
+
+async function connect() {
+  if (radio.connected) { await stopBeacon(); if (dvPort.demo) await dvPort.close(); await radio.close(); return; }
+  try {
+    await radio.openSerial(Number($('baud').value));
+    if (radio.isIc9700 && $('addr').value.toUpperCase() === 'A4') { $('addr').value = 'A2'; log('IC-9700 なので CI-V アドレスを A2 にしました'); }
+    radio.addr = radioAddr();
+    log(`接続しました（${$('baud').value} bps・アドレス ${$('addr').value.toUpperCase()}）`);
+    setConnUi(true);
+    await refreshFreq();
+  } catch (e) {
+    log(`接続できませんでした（${e.message}）`);
+    await radio.close();
+    setConnUi(false);
+  }
+}
+
+async function connectDemo() {
+  if (radio.connected) return;
+  radio.openDemo();
+  radio.addr = 0xA4;
+  if (!dvPort.connected) { dvPort.openDemo(); setDvUi(); }
+  setConnUi(true);
+  await refreshFreq();
+}
+
+let lastHz = null;
+async function refreshFreq() {
+  const hz = await radio.readFreq();
+  lastHz = hz;
+  if (hz == null) { $('freq').textContent = '返事なし'; $('freqNote').textContent = '速さ・CI-V アドレス・COM ポートを確かめてください'; return; }
+  $('freq').textContent = `${(hz / 1e6).toFixed(6).replace(/(\d{3})(\d{3})$/, '$1.$2')} MHz`;
+  $('freqNote').textContent = hz === 144_660_000 ? 'APRS の周波数です' : '注意: APRS の 144.660 MHz ではありません';
+}
+
+function setDvUi() {
+  $('dvBtn').textContent = dvPort.connected ? '切断' : 'COM につなぐ';
+  $('dvNote').textContent = dvPort.demo ? 'デモ（電波は出ません）' : dvPort.connected ? 'つながっています' : 'IC-705 の「Serial Port B」（今は COM17）を選びます';
+}
+
+function setConnUi(on) {
+  $('connBtn').textContent = on ? '切断' : '接続';
+  $('demoBtn').disabled = on;
+  $('baud').disabled = on;
+  $('addr').disabled = on;
+  if (!on) { $('freq').textContent = '--- MHz'; $('freqNote').textContent = ''; lastHz = null; }
+  updateButtons();
+}
+
+// ---- 3. 位置と文 ----
+// 位置を 1 回読む。{ lat, lon, note } か、読めなければ { err }
+async function readPosition() {
+  const src = $('src').value;
+  if (src === 'radio') {
+    if (!radio.connected) return { err: '無線機につないでいません' };
+    const g = await radio.readGps();
+    if (g == null) return { err: '無線機から GPS の返事がありません' };
+    if (g === 'none') return { err: 'この無線機は GPS の命令に対応していません（IC-9700 など）。位置を「この端末の GPS」か「緯度・経度のまま」に' };
+    if (g === 'nofix') return { err: '無線機の GPS がまだ位置を測れていません（空の見える所で待つ）' };
+    return { lat: g.lat, lon: g.lon, note: `無線機の GPS（UTC ${g.utc}）` };
+  }
+  if (src === 'device') {
+    if (!('geolocation' in navigator)) return { err: 'この端末は位置情報が使えません' };
+    return new Promise((resolve) => {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude, note: `この端末の GPS（誤差 約 ${Math.round(pos.coords.accuracy)} m）` }),
+        (e) => resolve({ err: `この端末の GPS で測れませんでした（${e.message}）` }),
+        { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
+    });
+  }
+  const lat = Number($('lat').value), lon = Number($('lon').value);
+  if ($('lat').value.trim() === '' || $('lon').value.trim() === '' || !(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) {
+    return { err: '緯度・経度を入れてください（緯度 -90〜90、経度 -180〜180）' };
+  }
+  return { lat, lon, note: '入れた緯度・経度' };
+}
+
+function showPosition(p) {
+  $('lat').value = p.lat.toFixed(5);
+  $('lon').value = p.lon.toFixed(5);
+  savePos();
+}
+
+// 文と音を作る。{ text, frame, samples } か { err }
+function buildPacket(lat, lon) {
+  const src = APRS.parseCall($('call').value);
+  if (!src) return { err: 'コールサインを入れてください（例 JA1ABC-7。SSID は 0〜15）' };
+  const comment = $('comment').value;
+  if (!/^[\x20-\x7E]*$/.test(comment)) return { err: 'コメントは半角の英数字・記号だけにしてください' };
+  if (!(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) return { err: '位置がありません' };
+  const path = $('path').value ? $('path').value.split(',').map(APRS.parseCall) : [];
+  const info = APRS.positionInfo(lat, lon, $('sym').value, comment);
+  const frame = APRS.buildFrame(src, path, info);
+  const pre = Math.ceil(Number($('txd').value) / 1000 * APRS.AFSK_BAUD / 8);
+  const line = APRS.dprsLine(src, info);
+  return { text: APRS.monitorText(src, path, info), frame, samples: APRS.bitsToAfsk(APRS.frameToBits(frame, pre, 3), RATE), line };
+}
+
+const isDprs = () => $('kind').value === 'dprs';
+
+// 画面の欄から文の見本を出す（位置は欄の緯度・経度）
+function preview() {
+  const lat = Number($('lat').value), lon = Number($('lon').value);
+  const haveLatLon = $('lat').value.trim() !== '' && $('lon').value.trim() !== '';
+  const p = haveLatLon ? buildPacket(lat, lon) : { err: '位置がまだありません（「今の位置を読む」か、緯度・経度を入れる）' };
+  if (p.err) { $('pkt').textContent = p.err; return; }
+  $('pkt').textContent = isDprs()
+    ? `${p.line.trim()}\n（D-PRS の文。${p.line.length} 文字。経路の欄は使いません）`
+    : `${p.text}\n（音の長さ ${(p.samples.length / RATE).toFixed(2)} 秒）`;
+}
+
+function savePos() {
+  if (!$('keepPos').checked) return;
+  save('lat', $('lat').value); save('lon', $('lon').value); save('keepPos', '1');
+}
+
+// ---- 4. 送り方: 周波数とモードを合わせて、あとで戻す ----
+// [コールサイン, 場所, 出てくる周波数 MHz, 送る側のずれ（- は 5 MHz 下で送る、+ は上）, ゲートウェイ（G）あり]
+// アイコムの D-STAR のページ（2026 年 11 月更新）より。IC-705 は 1200 MHz が出ないので 430 MHz だけ
+const REPEATERS = [
+  ['JP3YIC', '和歌山 田辺', 439.49, '-', true],
+  ['JP3YIH', '和歌山 串本', 439.27, '-', true],
+  ['JP2YDV', '三重 熊野', 439.47, '-', true],
+  ['JP3YHJ', '大阪 東大阪（生駒山）', 439.01, '-', false],
+  ['JP3YHH', '大阪 平野区（アイコム本社）', 439.39, '-', true],
+  ['JR3VG', '大阪 天王寺区', 434.40, '+', true],
+  ['JP3YID', '大阪 浪速区（日本橋）', 439.49, '-', true],
+  ['JP3YIN', '大阪 中央区大手前', 434.44, '+', true],
+  ['JR3VH', '大阪 中央区谷町', 439.23, '-', true],
+  ['JP3YHT', '大阪 堺市南区', 439.31, '-', true],
+  ['JP3YDH', '大阪 池田市', 439.09, '-', true],
+  ['JP3YEN', '大阪 泉大津市', 434.20, '+', true],
+  ['JP3YHX', '大阪 寝屋川市', 439.43, '-', true],
+  ['JP3YIB', '大阪 阪南市', 439.07, '-', true],
+];
+const APRS_HZ = 144_660_000;
+const FM = 0x05, DV = 0x17;
+const rptCall = (call, module) => (call + '       ').slice(0, 7) + module;   // 7 文字目までコールサイン、8 文字目がモジュール
+
+function chosenRepeater() {
+  const i = $('rep').value;
+  return i === '' ? null : REPEATERS[Number(i)];
+}
+
+// 送る前の周波数などを覚えて、送る用に合わせる。戻す情報（合わせなかったときは null）か、{ err }
+async function tuneFor(dprs) {
+  if (!$('autoTune').checked) return null;
+  const rep = dprs ? chosenRepeater() : null;
+  if (dprs && !rep) {
+    // 本体で選んだ局のまま。DV になっているかだけ見る
+    const m = await radio.readMode();
+    if (m && m[0] !== DV) return { err: '無線機が DV モードではありません（DR モードでレピーターを選ぶか、レピーターを一覧から選ぶ）' };
+    return null;
+  }
+  const saved = { hz: await radio.readFreq(), mode: await radio.readMode(), dup: await radio.readDuplex() };
+  if (dprs) { saved.off = await radio.readOffset(); saved.calls = await radio.readDvCalls(); }
+  if (saved.hz == null || !saved.mode) return { err: '今の周波数・モードが読めないので、合わせずにやめました' };
+  const fail = (what) => ({ err: `${what}を変えられませんでした（無線機を VFO にしてください）`, restore: saved });
+  if (!dprs) {
+    if (saved.dup !== 0x10 && !await radio.setDuplex(0x10)) return fail('シフト');
+    if (!await radio.setFreq(APRS_HZ)) return fail('周波数');
+    if (!await radio.setMode(FM, 0x01, 0x01)) return fail('モード（FM-D）');
+    log('144.660 MHz・FM-D に合わせました');
+  } else {
+    const [call, , mhz, shift, gw] = rep;
+    if (!await radio.setFreq(Math.round(mhz * 1e6))) return fail('周波数');
+    if (!await radio.setModeOnly(DV)) return fail('モード（DV）');
+    if (!await radio.setDuplex(shift === '-' ? 0x11 : 0x12)) return fail('シフト');
+    if (saved.off !== 5_000_000 && !await radio.setOffset(5_000_000)) return fail('送信のずれ（5 MHz）');
+    if (!await radio.setDvCalls('CQCQCQ', rptCall(call, 'A'), gw ? rptCall(call, 'G') : '')) return fail('D-STAR のコールサイン');
+    log(`${call}（${mhz.toFixed(2)} MHz・DV・${shift}5 MHz）に合わせました`);
+  }
+  await sleep(300);
+  return saved;
+}
+
+// 覚えておいた周波数・モードに戻す
+async function restoreTune(saved) {
+  if (!saved) return;
+  const bad = [];
+  if (saved.calls && !await radio.setDvCalls(saved.calls.slice(0, 8), saved.calls.slice(8, 16), saved.calls.slice(16, 24))) bad.push('D-STAR のコールサイン');
+  if (!await radio.setFreq(saved.hz)) bad.push('周波数');
+  if (!await radio.setMode(...saved.mode.slice(0, 3))) bad.push('モード');
+  if (saved.dup != null && !await radio.setDuplex(saved.dup)) bad.push('シフト');
+  if (saved.off != null && saved.off !== 5_000_000 && !await radio.setOffset(saved.off)) bad.push('送信のずれ');
+  if (bad.length) log(`元に戻せなかったもの: ${bad.join('・')}（無線機で確かめてください）`);
+  else log('元の周波数・モードに戻しました');
+  await refreshFreq();
+}
+
+// ---- 5. 送る ----
+let running = false, busy = false, txing = false;
+let count = 0, nextAt = 0, ticker = null, wakeLock = null;
+
+function minutes() { return Number($('every').value); }
+function maxCount() { return Number($('maxCount').value); }
+
+// 1 回送る。送れたら true
+async function sendOnce() {
+  if (busy) return false;
+  busy = true;
+  updateButtons();
+  let saved = null;
+  try {
+    const dprs = isDprs();
+    if (dprs && !dvPort.connected) { log('送りませんでした: D-PRS には「DV データ」の COM（COM17）につないでください'); return false; }
+    const pos = await readPosition();
+    if (pos.err) { log(`送りませんでした: ${pos.err}`); return false; }
+    showPosition(pos);
+    const p = buildPacket(pos.lat, pos.lon);
+    if (p.err) { log(`送りませんでした: ${p.err}`); return false; }
+    preview();
+
+    const t = await tuneFor(dprs);
+    if (t && t.err) { saved = t.restore || null; log(`送りませんでした: ${t.err}`); return false; }
+    saved = t;
+
+    // だれかが送信中なら空くまで待つ（最大 15 秒）
+    if ($('waitClear').checked) {
+      let waited = 0;
+      for (;;) {
+        const sq = await radio.squelchOpen();
+        if (sq !== true) { if (sq == null && waited === 0) log('スケルチの状態が読めないので、待たずに送ります'); break; }
+        if (waited >= 15000) { log('15 秒待っても空かないので、今回は送りませんでした'); return false; }
+        if (waited === 0) log('だれかが送信中なので待ちます');
+        await sleep(1000); waited += 1000;
+      }
+    }
+
+    if (!$('txOk').checked) { log('「送信してよい」のチェックが外れたので送りませんでした'); return false; }
+    return dprs ? await transmitDprs(p, pos.note) : await transmit(p, pos.note);
+  } finally {
+    try { await restoreTune(saved); } catch (e) { log(`元に戻す途中で止まりました（${e.message}）`); }
+    busy = false;
+    updateButtons();
+  }
+}
+
+function txStart() { txing = true; document.body.classList.add('txing'); showState(); }
+async function txEnd() {
+  if (!await radio.ptt(false)) { log('受信に戻す返事がありません。もう一度送ります'); radio.pttOffNow(); }
+  txing = false;
+  document.body.classList.remove('txing');
+}
+
+async function transmit(p, note) {
+  txStart();
+  const ms = p.samples.length / RATE * 1000;
+  const guard = setTimeout(() => { log('時間になったので音を止めます'); audio.stop(); }, ms + 2000);
+  let ok = false;
+  try {
+    if (!await radio.ptt(true)) throw new Error('本体が送信を受け付けませんでした');
+    await sleep(80);
+    if (!await audio.play(p.samples, RATE)) throw new Error('音を出せませんでした');
+    await sleep(60);
+    ok = true;
+  } catch (e) {
+    log(`送信の途中で止めました（${e.message}）`);
+  } finally {
+    clearTimeout(guard);
+    audio.stop();
+    await txEnd();
+  }
+  if (ok) sentLog(`APRS ${p.text}　[${note}]`);
+  return ok;
+}
+
+// D-PRS: 送信して、頭（ヘッダー）が出たあとに文を DV データへ流し、載り切るまで待って受信へ
+async function transmitDprs(p, note) {
+  txStart();
+  let ok = false;
+  try {
+    if (!await radio.ptt(true)) throw new Error('本体が送信を受け付けませんでした');
+    await sleep(500);
+    await dvPort.write(p.line);
+    // 遅いデータはおよそ 1 秒に 40 文字ほど。余裕を見て待つ
+    await sleep(800 + p.line.length * 25);
+    ok = true;
+  } catch (e) {
+    log(`送信の途中で止めました（${e.message}）`);
+  } finally {
+    await txEnd();
+  }
+  const rep = chosenRepeater();
+  if (ok) sentLog(`D-PRS ${p.line.trim()}　[${rep && $('autoTune').checked ? rep[0] : '本体で選んだ局'}・${note}]`);
+  return ok;
+}
+
+async function startBeacon() {
+  if (running || !radio.connected || !$('txOk').checked) return;
+  if (!APRS.parseCall($('call').value)) { log('コールサインを入れてください'); return; }
+  running = true; count = 0;
+  log(`ビーコンを始めます（${minutes()} 分ごと・${maxCount()} 回まで）`);
+  try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { /* 画面を消さない機能は無くても動く */ }
+  nextAt = Date.now();
+  ticker = setInterval(tick, 1000);
+  updateButtons();
+  tick();
+}
+
+async function stopBeacon(why) {
+  if (!running) return;
+  running = false;
+  clearInterval(ticker); ticker = null;
+  if (txing) audio.stop();
+  try { if (wakeLock) await wakeLock.release(); } catch (e) { /* 無視 */ }
+  wakeLock = null;
+  log(why || 'ビーコンを止めました');
+  updateButtons();
+}
+
+async function tick() {
+  if (!running) return;
+  const now = Date.now();
+  if (now < nextAt || busy) { showState(); return; }
+  if (await sendOnce()) count += 1;
+  if (!running) return;
+  if (count >= maxCount()) { await stopBeacon(`${count} 回送ったので止めました`); return; }
+  // 間隔は始めた時刻からの刻みで数える（遅れがたまらないように）。大きく遅れたら今から数え直す
+  nextAt += minutes() * 60000;
+  if (nextAt < Date.now()) nextAt = Date.now() + minutes() * 60000;
+  showState();
+}
+
+function showState() {
+  if (txing) { $('state').textContent = '送信中'; return; }
+  if (busy) { $('state').textContent = '準備中…'; return; }
+  if (!running) { $('state').textContent = '止まっています'; return; }
+  const left = Math.max(0, Math.round((nextAt - Date.now()) / 1000));
+  $('state').textContent = `次の送信まで ${Math.floor(left / 60)}:${two(left % 60)}（${count} / ${maxCount()} 回）`;
+}
+
+function updateButtons() {
+  const can = radio.connected && $('txOk').checked;
+  $('startBtn').disabled = !can || running || busy;
+  $('nowBtn').disabled = !can || running || busy;
+  $('stopBtn').disabled = !running;
+  $('posBtn').disabled = busy;
+  showState();
+}
+
+// ---- はじめに ----
+function init() {
+  // 1. 接続
+  const hasSerial = 'serial' in navigator;
+  $('serialNote').textContent = hasSerial
+    ? '一覧から IC-705 の「Serial Port A (CI-V)」（IC-9700 は番号の小さいほう）を選びます。「デモ」は偽の無線機で、電波は出ません。'
+    : 'この端末は USB の COM ポート（Web Serial）が使えません。「デモ」で動きだけ試せます。';
+  $('connBtn').disabled = !hasSerial;
+  for (const b of BAUDS) $('baud').appendChild(new Option(`${b} bps`, String(b)));
+  $('baud').value = load('baud', '115200');
+  $('baud').addEventListener('change', () => save('baud', $('baud').value));
+  $('addr').value = load('addr', 'A4');
+  $('addr').addEventListener('change', () => { $('addr').value = radioAddr().toString(16).toUpperCase(); save('addr', $('addr').value); });
+  $('connBtn').addEventListener('click', connect);
+  $('demoBtn').addEventListener('click', connectDemo);
+  $('freq').addEventListener('click', () => { if (radio.connected && !busy) refreshFreq(); });
+
+  // 2. 音
+  if (!Radio.AudioOut.canPickDevice()) { $('devBtn').disabled = true; $('devSel').disabled = true; }
+  audio.devId = load('devId', '');
+  $('devBtn').addEventListener('click', async () => {
+    const devs = await audio.listDevices();
+    $('devSel').replaceChildren(new Option('いつもの出し先', ''), ...devs.map((d) => new Option(d.label, d.id)));
+    $('devSel').value = devs.some((d) => d.id === audio.devId) ? audio.devId : '';
+    log(`音の出し先 ${devs.length} 個`);
+  });
+  $('devSel').addEventListener('change', () => { audio.devId = $('devSel').value; save('devId', audio.devId); });
+  $('vol').value = load('vol', '50');
+  const setVol = () => { $('volVal').textContent = `${$('vol').value}%`; audio.volume = Number($('vol').value) / 100; };
+  setVol();
+  $('vol').addEventListener('input', () => { setVol(); save('vol', $('vol').value); });
+
+  // 3. 中身（位置は「覚える」にチェックしたときだけ覚える）
+  for (const k of ['call', 'path', 'src', 'sym', 'comment', 'txd']) {
+    $(k).value = load(k, $(k).value);
+    $(k).addEventListener(k === 'call' || k === 'comment' ? 'input' : 'change', () => { save(k, $(k).value); preview(); });
+  }
+  if (load('keepPos', '') === '1') { $('keepPos').checked = true; $('lat').value = load('lat', ''); $('lon').value = load('lon', ''); }
+  $('keepPos').addEventListener('change', () => { if ($('keepPos').checked) savePos(); else ['lat', 'lon', 'keepPos'].forEach(forget); });
+  for (const k of ['lat', 'lon']) $(k).addEventListener('input', () => { savePos(); preview(); });
+  $('posBtn').addEventListener('click', async () => {
+    $('posNote').textContent = '読んでいます…';
+    const p = await readPosition();
+    if (p.err) { $('posNote').textContent = p.err; return; }
+    showPosition(p);
+    $('posNote').textContent = p.note;
+    preview();
+  });
+  preview();
+
+  // 4. 送り方
+  REPEATERS.forEach(([call, place, mhz, shift, gw], i) => {
+    $('rep').appendChild(new Option(`${call}　${place}　${mhz.toFixed(2)} MHz（${shift}5）${gw ? '' : '　ゲートなし'}`, String(i)));
+  });
+  $('rep').appendChild(new Option('本体の今の設定のまま（DR モードで選んだ局）', ''));
+  for (const k of ['kind', 'rep']) { $(k).value = load(k, $(k).value); }
+  $('autoTune').checked = load('autoTune', '1') === '1';
+  const showKind = () => { $('dprsBox').hidden = !isDprs(); preview(); };
+  $('kind').addEventListener('change', () => { save('kind', $('kind').value); showKind(); });
+  $('rep').addEventListener('change', () => save('rep', $('rep').value));
+  $('autoTune').addEventListener('change', () => save('autoTune', $('autoTune').checked ? '1' : '0'));
+  $('dvBtn').disabled = !hasSerial;
+  $('dvBtn').addEventListener('click', async () => {
+    if (dvPort.connected) { await dvPort.close(); return; }
+    try {
+      await dvPort.open(Number($('baud').value));
+      log('DV データの COM につなぎました');
+    } catch (e) { log(`DV データの COM につなげませんでした（${e.message}）`); await dvPort.close(); }
+    setDvUi();
+  });
+  showKind();
+
+  // 5. 送る
+  for (const k of ['every', 'maxCount', 'waitClear']) {
+    const el = $(k);
+    if (el.type === 'checkbox') { el.checked = load(k, el.checked ? '1' : '0') === '1'; el.addEventListener('change', () => save(k, el.checked ? '1' : '0')); }
+    else { el.value = load(k, el.value); el.addEventListener('change', () => { save(k, el.value); showState(); }); }
+  }
+  $('txOk').addEventListener('change', () => {
+    if (!$('txOk').checked && running) stopBeacon('「送信してよい」を外したので止めました');
+    updateButtons();
+  });
+  $('startBtn').addEventListener('click', startBeacon);
+  $('nowBtn').addEventListener('click', async () => { if (await sendOnce()) log('1 回送りました'); });
+  $('stopBtn').addEventListener('click', () => stopBeacon());
+
+  // ページを閉じるときに送信中なら受信に戻す
+  window.addEventListener('pagehide', () => { if (txing) radio.pttOffNow(); });
+  updateButtons();
+}
+
+init();
