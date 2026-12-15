@@ -59,6 +59,27 @@ function positionInfo(lat, lon, symbol, comment) {
   return `!${aprsLat(lat)}${symbol[0]}${aprsLon(lon)}${symbol[1]}${comment || ''}`;
 }
 
+// メッセージの文（APRS101 の 14 章）。あて先は 9 文字にそろえる。msgNo を付けると {番号（返事 ack を求める印）
+function messageInfo(addressee, text, msgNo) {
+  return `:${String(addressee).toUpperCase().padEnd(9, ' ').slice(0, 9)}:${text}${msgNo ? `{${msgNo}` : ''}`;
+}
+
+// APRS2SOTA（APRS のメッセージで SOTAwatch にスポットを出す）の本文: 山の番号 周波数(MHz) モード [コメント]
+// 例 JA/WK-001 433.500 FM QRV now。おかしければ { err }
+function sotaSpotText(ref, mhz, mode, comment) {
+  ref = String(ref).trim().toUpperCase();
+  if (!/^[A-Z0-9]{1,4}\/[A-Z0-9]{2}-\d{3}$/.test(ref)) return { err: '山の番号の形がちがいます（例 JA/WK-001）' };
+  const f = Number(mhz);
+  if (!(f > 0.1 && f < 300000)) return { err: '周波数を MHz で入れてください（例 7.032・433.500）' };
+  mode = String(mode).trim().toUpperCase();
+  if (!/^[A-Z0-9]{2,6}$/.test(mode)) return { err: 'モードを選んでください' };
+  comment = String(comment || '').trim();
+  if (!/^[\x20-\x7E]*$/.test(comment) || /[|~{]/.test(comment)) return { err: 'スポットのコメントは半角の英数字だけ（| ~ { は使えません）' };
+  const text = `${ref} ${String(mhz).trim()} ${mode}${comment ? ' ' + comment : ''}`;
+  if (text.length > 62) return { err: `スポットの文が長すぎます（${text.length} 文字。62 文字まで）` };
+  return { text };
+}
+
 // AX.25 の UI フレーム（FCS 付き）。src・path は parseCall の形
 function buildFrame(src, path, info) {
   const dest = { call: DEST_CALL, ssid: 0 };
@@ -159,5 +180,5 @@ function dprsLine(src, info, dest = DEST_CALL) {
 }
 
 const APRS = { AFSK_BAUD, MARK_HZ, SPACE_HZ, DEST_CALL, crc16x25, parseCall, callText, aprsLat, aprsLon, positionInfo,
-  buildFrame, monitorText, dprsLine, frameToBits, bitsToAfsk, toneSamples, flagSamples, toWav };
+  buildFrame, monitorText, dprsLine, messageInfo, sotaSpotText, frameToBits, bitsToAfsk, toneSamples, flagSamples, toWav };
 if (typeof module !== 'undefined') module.exports = APRS;

@@ -147,14 +147,15 @@ function showPosition(p) {
 }
 
 // 文と音を作る。{ text, frame, samples } か { err }
-function buildPacket(lat, lon) {
+// msgInfo を渡すと、位置の代わりにその文（メッセージなど）を送る
+function buildPacket(lat, lon, msgInfo) {
   const src = APRS.parseCall($('call').value);
   if (!src) return { err: 'コールサインを入れてください（例 JA1ABC-7。SSID は 0〜15）' };
   const comment = $('comment').value;
   if (!/^[\x20-\x7E]*$/.test(comment)) return { err: 'コメントは半角の英数字・記号だけにしてください' };
   if (!(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) return { err: '位置がありません' };
   const path = $('path').value ? $('path').value.split(',').map(APRS.parseCall) : [];
-  const info = APRS.positionInfo(lat, lon, $('sym').value, comment);
+  const info = msgInfo || APRS.positionInfo(lat, lon, $('sym').value, comment);
   const frame = APRS.buildFrame(src, path, info);
   const pre = Math.ceil(Number($('txd').value) / 1000 * APRS.AFSK_BAUD / 8);
   const line = APRS.dprsLine(src, info);
@@ -311,7 +312,7 @@ function maxCount() { return Number($('maxCount').value); }
 
 // 1 回送る。送れたら true
 // force: true = D-PRS、false = APRS、それ以外（ボタンの押し下げなど）= 4 の「種類」のとおり
-async function sendOnce(force) {
+async function sendOnce(force, msgInfo) {
   if (busy) return false;
   busy = true;
   updateButtons();
@@ -327,9 +328,9 @@ async function sendOnce(force) {
       if (!near) { log(`送りませんでした: ${FAR_KM} km 以内に一覧のレピーターがありません（本体の DR モードで選び、「本体の今の設定のまま」で送ってください）`); return false; }
       log(`近いレピーター: ${near.rep[0]} ${near.rep[1]}（約 ${near.km.toFixed(0)} km）`);
     }
-    const p = buildPacket(pos.lat, pos.lon);
+    const p = buildPacket(pos.lat, pos.lon, msgInfo);
     if (p.err) { log(`送りませんでした: ${p.err}`); return false; }
-    preview();
+    if (!msgInfo) preview();
 
     const t = await tuneFor(dprs);
     if (t && t.err) { saved = t.restore || null; log(`送りませんでした: ${t.err}`); return false; }
@@ -466,6 +467,8 @@ async function summitRecord() {
   const doAprs = $('sumAprs').checked, doDprs = $('sumDprs').checked;
   if (!doAprs && !doDprs) { $('sumState').textContent = 'APRS か D-PRS にチェックしてください'; return; }
   const rounds = Number($('sumCount').value);
+  const doSpot = $('spotOn').checked;
+  if (doSpot) { const t = spotText(); if (t.err) { $('sumState').textContent = t.err; return; } }
   summitRun = true; summitStop = false;
   updateButtons();
   await keepAwake(true);
@@ -485,6 +488,8 @@ async function summitRecord() {
         if (!dvPort.connected) { log('D-PRS は送りませんでした: DV データにつないでいません'); results.push(false); }
         else { $('sumState').textContent = `D-PRS を送っています（${r} / ${rounds} 回目）`; results.push(await sendOnce(true)); }
       }
+      // SOTAwatch のスポットは 1 回目のあとに 1 度だけ（何度も出ないように）
+      if (r === 1 && doSpot && !summitStop && radio.connected) await sendSpot(doAprs, doDprs);
     }
   } finally {
     summitRun = false;
@@ -495,6 +500,112 @@ async function summitRecord() {
   $('sumState').textContent = summitStop ? `やめました（送れた ${ok} 回）` : `終わりました（送れた ${ok} / ${results.length} 回）`;
   log(`登頂記録: 送れた ${ok} / ${results.length} 回`);
   showAprsLink(ok > 0);
+}
+
+// ---- SOTAwatch へのスポット（APRS2SOTA にメッセージを送る） ----
+// 返事（ack）は受けられない（このページは音を聞かない）ので、送りっぱなし。TH-D75 などで APRS2SOTA の返事が見えることはある
+function spotText() {
+  return APRS.sotaSpotText($('spotRef').value, $('spotFreq').value, $('spotMode').value, $('spotCmt').value);
+}
+function nextMsgNo() {
+  const n = (Number(load('msgNo', '0')) % 99) + 1;
+  save('msgNo', String(n));
+  return String(n);
+}
+function showSpot() {
+  const t = spotText();
+  $('spotPrev').textContent = t.err ? t.err : `APRS2SOTA へ: ${t.text}`;
+}
+// APRS・D-PRS のチェックされた道で送る。同じ番号・同じ文なので、両方 APRS-IS に着いても 30 秒以内なら 1 つにまとめられる
+async function sendSpot(viaAprs, viaDprs) {
+  const t = spotText();
+  if (t.err) { log(`スポットは送りませんでした: ${t.err}`); return false; }
+  const info = APRS.messageInfo('APRS2SOTA', t.text, nextMsgNo());
+  let ok = false;
+  if (viaAprs) {
+    $('sumState').textContent = 'SOTAwatch のスポットを APRS で送っています';
+    ok = await sendOnce(false, info) || ok;
+  }
+  if (viaDprs && radio.connected) {
+    if (!dvPort.connected) log('スポットは D-PRS では送りませんでした: DV データにつないでいません');
+    else { $('sumState').textContent = 'SOTAwatch のスポットを D-PRS で送っています'; ok = await sendOnce(true, info) || ok; }
+  }
+  log(ok ? `スポットを送りました: ${t.text}（SOTAwatch に出るまで 1〜2 分）` : 'スポットは送れませんでした');
+  $('spotLinkRow').hidden = !ok;
+  return ok;
+}
+// 「スポットだけ送る」（周波数・モードを変えたときなど）
+async function spotOnly() {
+  if (running || busy || summitRun || !radio.connected || !$('txOk').checked) return;
+  const doAprs = $('sumAprs').checked, doDprs = $('sumDprs').checked;
+  if (!doAprs && !doDprs) { $('sumState').textContent = 'APRS か D-PRS にチェックしてください'; return; }
+  summitRun = true; summitStop = false;
+  updateButtons();
+  try { await sendSpot(doAprs, doDprs); } finally { summitRun = false; updateButtons(); }
+  $('sumState').textContent = '　';
+}
+
+// 自分あてに試しのメッセージ（D-PRS のゲートウェイがメッセージを APRS-IS に通すか確かめる）。
+// 道ごとに文と番号を変える（どちらが着いたか分かるように。同じ文だと APRS-IS で 1 つにまとめられる）
+async function testMsg() {
+  if (running || busy || summitRun || !radio.connected || !$('txOk').checked) return;
+  const src = APRS.parseCall($('call').value);
+  if (!src) { log('コールサインを入れてください'); return; }
+  const doAprs = $('sumAprs').checked, doDprs = $('sumDprs').checked;
+  if (!doAprs && !doDprs) { $('sumState').textContent = 'APRS か D-PRS にチェックしてください'; return; }
+  const me = APRS.callText(src);
+  const hhmm = new Date().toISOString().slice(11, 16).replace(':', '');
+  summitRun = true; summitStop = false;
+  updateButtons();
+  const got = [];
+  try {
+    if (doAprs) {
+      $('sumState').textContent = '試しのメッセージを APRS で送っています';
+      if (await sendOnce(false, APRS.messageInfo(me, `TEST via APRS ${hhmm}z`, nextMsgNo()))) got.push('APRS');
+    }
+    if (doDprs && radio.connected) {
+      if (!dvPort.connected) log('試しのメッセージは D-PRS では送りませんでした: DV データにつないでいません');
+      else {
+        $('sumState').textContent = '試しのメッセージを D-PRS で送っています';
+        if (await sendOnce(true, APRS.messageInfo(me, `TEST via DPRS ${hhmm}z`, nextMsgNo()))) got.push('D-PRS');
+      }
+    }
+  } finally { summitRun = false; updateButtons(); }
+  $('sumState').textContent = got.length ? `試しのメッセージを送りました（${got.join('・')}）` : '試しのメッセージは送れませんでした';
+  if (got.length) log(`自分（${me}）あてに試しのメッセージを送りました（${got.join('・')}）。aprs.fi のメッセージのページに「TEST via …」が出れば、その道でメッセージが届いています`);
+  $('testLink').href = `https://aprs.fi/?c=message&call=${encodeURIComponent(me)}`;
+  $('testLinkRow').hidden = !got.length;
+}
+
+// APRS2SOTA に /time を送る（スポットは出さず、返事だけもらう命令）。返事は自分あてのメッセージで APRS-IS に流れるので aprs.fi で見る。
+// APRS2SOTA は同じ命令を 3 分以内に 2 度受けると黙って捨てるので、D-PRS は ?time にする（/ の代わりに ? も使える決まり）
+async function timeCmd() {
+  if (running || busy || summitRun || !radio.connected || !$('txOk').checked) return;
+  const src = APRS.parseCall($('call').value);
+  if (!src) { log('コールサインを入れてください'); return; }
+  const doAprs = $('sumAprs').checked, doDprs = $('sumDprs').checked;
+  if (!doAprs && !doDprs) { $('sumState').textContent = 'APRS か D-PRS にチェックしてください'; return; }
+  summitRun = true; summitStop = false;
+  updateButtons();
+  const got = [];
+  try {
+    if (doAprs) {
+      $('sumState').textContent = 'APRS2SOTA に /time を APRS で送っています';
+      if (await sendOnce(false, APRS.messageInfo('APRS2SOTA', '/time', nextMsgNo()))) got.push('APRS で /time');
+    }
+    if (doDprs && radio.connected) {
+      if (!dvPort.connected) log('/time は D-PRS では送りませんでした: DV データにつないでいません');
+      else {
+        $('sumState').textContent = 'APRS2SOTA に ?time を D-PRS で送っています';
+        if (await sendOnce(true, APRS.messageInfo('APRS2SOTA', '?time', nextMsgNo()))) got.push('D-PRS で ?time');
+      }
+    }
+  } finally { summitRun = false; updateButtons(); }
+  const me = APRS.callText(src);
+  $('sumState').textContent = got.length ? `送りました（${got.join('・')}）` : '/time は送れませんでした';
+  if (got.length) log(`APRS2SOTA に送りました（${got.join('・')}）。aprs.fi のメッセージのページに APRS2SOTA から時刻の返事が来れば、その道は通っています`);
+  $('testLink').href = `https://aprs.fi/?c=message&call=${encodeURIComponent(me)}`;
+  $('testLinkRow').hidden = !got.length;
 }
 
 // aprs.fi の自分のページ（コールサインは入れたものから、その場で作る）
@@ -511,6 +622,9 @@ function updateButtons() {
   $('nowBtn').disabled = !can || running || busy || summitRun;
   $('sumBtn').disabled = summitRun ? false : (!can || running || busy);
   $('sumBtn').textContent = summitRun ? 'やめる' : '登頂記録を送る';
+  $('spotBtn').disabled = !can || running || busy || summitRun;
+  $('testMsgBtn').disabled = !can || running || busy || summitRun;
+  $('timeBtn').disabled = !can || running || busy || summitRun;
   $('sumTxOk').checked = $('txOk').checked;
   $('stopBtn').disabled = !running;
   $('posBtn').disabled = busy;
@@ -617,6 +731,17 @@ function init() {
   $('sumCount').addEventListener('change', () => save('sumCount', $('sumCount').value));
   $('sumTxOk').addEventListener('change', () => { $('txOk').checked = $('sumTxOk').checked; $('txOk').dispatchEvent(new Event('change')); });
   $('sumBtn').addEventListener('click', summitRecord);
+  $('spotOn').checked = load('spotOn', '0') === '1';
+  $('spotOn').addEventListener('change', () => save('spotOn', $('spotOn').checked ? '1' : '0'));
+  for (const k of ['spotRef', 'spotFreq', 'spotMode', 'spotCmt']) {
+    $(k).value = load(k, $(k).value);
+    $(k).addEventListener('input', () => { save(k, $(k).value); showSpot(); });
+    $(k).addEventListener('change', () => { save(k, $(k).value); showSpot(); });
+  }
+  showSpot();
+  $('spotBtn').addEventListener('click', spotOnly);
+  $('testMsgBtn').addEventListener('click', testMsg);
+  $('timeBtn').addEventListener('click', timeCmd);
   $('nowBtn').addEventListener('click', async () => { if (await sendOnce()) log('1 回送りました'); });
   $('stopBtn').addEventListener('click', () => stopBeacon());
 
