@@ -20,6 +20,8 @@ button { cursor: pointer; }
 button:disabled { opacity: 0.45; cursor: default; }
 button.tx { border-color: var(--tx); }
 button.tx:not(:disabled) { background: #4a2423; }
+button.big { font-size: 1.3rem; padding: 14px 28px; width: 100%; }
+#summit { border: 1px solid var(--tx); }
 input[type=text] { width: 100%; }
 #addr { width: 3.5em; }
 .pkt, .log { background: #111317; border-radius: 6px; padding: 8px; white-space: pre-wrap; word-break: break-all; font: 0.85rem/1.4 ui-monospace, monospace; }

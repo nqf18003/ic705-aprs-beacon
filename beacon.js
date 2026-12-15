@@ -283,13 +283,14 @@ function minutes() { return Number($('every').value); }
 function maxCount() { return Number($('maxCount').value); }
 
 // 1 回送る。送れたら true
-async function sendOnce() {
+// force: true = D-PRS、false = APRS、それ以外（ボタンの押し下げなど）= 4 の「種類」のとおり
+async function sendOnce(force) {
   if (busy) return false;
   busy = true;
   updateButtons();
   let saved = null;
   try {
-    const dprs = isDprs();
+    const dprs = typeof force === 'boolean' ? force : isDprs();
     if (dprs && !dvPort.connected) { log('送りませんでした: D-PRS には「DV データ」の COM（COM17）につないでください'); return false; }
     const pos = await readPosition();
     if (pos.err) { log(`送りませんでした: ${pos.err}`); return false; }
@@ -417,10 +418,68 @@ function showState() {
   $('state').textContent = `次の送信まで ${Math.floor(left / 60)}:${two(left % 60)}（${count} / ${maxCount()} 回）`;
 }
 
+// ---- 登頂記録（APRS と D-PRS を続けて、決まった回数だけ） ----
+let summitRun = false, summitStop = false;
+let summitLock = null;
+// 送っている間は画面を消さない（スマホは画面が消えると止まるため）
+async function keepAwake(on) {
+  try {
+    if (on && navigator.wakeLock) summitLock = await navigator.wakeLock.request('screen');
+    else if (!on && summitLock) { await summitLock.release(); summitLock = null; }
+  } catch (e) { /* 無くても動く */ }
+}
+async function summitRecord() {
+  if (summitRun) { summitStop = true; log('登頂記録をやめます（送信中なら、それが終わってから）'); return; }
+  if (running || busy || !radio.connected || !$('txOk').checked) return;
+  const doAprs = $('sumAprs').checked, doDprs = $('sumDprs').checked;
+  if (!doAprs && !doDprs) { $('sumState').textContent = 'APRS か D-PRS にチェックしてください'; return; }
+  const rounds = Number($('sumCount').value);
+  summitRun = true; summitStop = false;
+  updateButtons();
+  await keepAwake(true);
+  const results = [];
+  log(`登頂記録を始めます（${[doAprs && 'APRS', doDprs && 'D-PRS'].filter(Boolean).join('・')}、${rounds} 回）`);
+  try {
+    for (let r = 1; r <= rounds && !summitStop && radio.connected; r++) {
+      if (r > 1) {
+        for (let s = 60; s > 0 && !summitStop; s--) { $('sumState').textContent = `次まで ${s} 秒（${r} / ${rounds} 回目）`; await sleep(1000); }
+        if (summitStop) break;
+      }
+      if (doAprs && !summitStop) {
+        $('sumState').textContent = `APRS を送っています（${r} / ${rounds} 回目）`;
+        results.push(await sendOnce(false));
+      }
+      if (doDprs && !summitStop && radio.connected) {
+        if (!dvPort.connected) { log('D-PRS は送りませんでした: DV データにつないでいません'); results.push(false); }
+        else { $('sumState').textContent = `D-PRS を送っています（${r} / ${rounds} 回目）`; results.push(await sendOnce(true)); }
+      }
+    }
+  } finally {
+    summitRun = false;
+    await keepAwake(false);
+    updateButtons();
+  }
+  const ok = results.filter(Boolean).length;
+  $('sumState').textContent = summitStop ? `やめました（送れた ${ok} 回）` : `終わりました（送れた ${ok} / ${results.length} 回）`;
+  log(`登頂記録: 送れた ${ok} / ${results.length} 回`);
+  showAprsLink(ok > 0);
+}
+
+// aprs.fi の自分のページ（コールサインは入れたものから、その場で作る）
+function showAprsLink(show) {
+  const call = $('call').value.trim().toUpperCase();
+  const okCall = /^[A-Z0-9]{3,7}(-([0-9]|1[0-5]))?$/.test(call);
+  $('sumLink').href = okCall ? `https://aprs.fi/#!call=a%2F${encodeURIComponent(call)}` : '#';
+  $('sumLinkRow').hidden = !(show && okCall);
+}
+
 function updateButtons() {
   const can = radio.connected && $('txOk').checked;
-  $('startBtn').disabled = !can || running || busy;
-  $('nowBtn').disabled = !can || running || busy;
+  $('startBtn').disabled = !can || running || busy || summitRun;
+  $('nowBtn').disabled = !can || running || busy || summitRun;
+  $('sumBtn').disabled = summitRun ? false : (!can || running || busy);
+  $('sumBtn').textContent = summitRun ? 'やめる' : '登頂記録を送る';
+  $('sumTxOk').checked = $('txOk').checked;
   $('stopBtn').disabled = !running;
   $('posBtn').disabled = busy;
   showState();
@@ -506,9 +565,16 @@ function init() {
   }
   $('txOk').addEventListener('change', () => {
     if (!$('txOk').checked && running) stopBeacon('「送信してよい」を外したので止めました');
+    if (!$('txOk').checked && summitRun) { summitStop = true; log('「送信してよい」を外したので登頂記録をやめます'); }
     updateButtons();
   });
   $('startBtn').addEventListener('click', startBeacon);
+  // 登頂記録
+  for (const k of ['sumAprs', 'sumDprs']) { $(k).checked = load(k, '1') === '1'; $(k).addEventListener('change', () => save(k, $(k).checked ? '1' : '0')); }
+  $('sumCount').value = load('sumCount', '2');
+  $('sumCount').addEventListener('change', () => save('sumCount', $('sumCount').value));
+  $('sumTxOk').addEventListener('change', () => { $('txOk').checked = $('sumTxOk').checked; $('txOk').dispatchEvent(new Event('change')); });
+  $('sumBtn').addEventListener('click', summitRecord);
   $('nowBtn').addEventListener('click', async () => { if (await sendOnce()) log('1 回送りました'); });
   $('stopBtn').addEventListener('click', () => stopBeacon());
 
