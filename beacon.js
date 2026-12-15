@@ -183,24 +183,51 @@ function savePos() {
 // [コールサイン, 場所, 出てくる周波数 MHz, 送る側のずれ（- は 5 MHz 下で送る、+ は上）, ゲートウェイ（G）あり]
 // アイコムの D-STAR のページ（2026 年 11 月更新）より。IC-705 は 1200 MHz が出ないので 430 MHz だけ
 const REPEATERS = [
-  ['JP3YIC', '和歌山 田辺', 439.49, '-', true],
-  ['JP3YIH', '和歌山 串本', 439.27, '-', true],
-  ['JP2YDV', '三重 熊野', 439.47, '-', true],
-  ['JP3YHJ', '大阪 東大阪（生駒山）', 439.01, '-', false],
-  ['JP3YHH', '大阪 平野区（アイコム本社）', 439.39, '-', true],
-  ['JR3VG', '大阪 天王寺区', 434.40, '+', true],
-  ['JP3YID', '大阪 浪速区（日本橋）', 439.49, '-', true],
-  ['JP3YIN', '大阪 中央区大手前', 434.44, '+', true],
-  ['JR3VH', '大阪 中央区谷町', 439.23, '-', true],
-  ['JP3YHT', '大阪 堺市南区', 439.31, '-', true],
-  ['JP3YDH', '大阪 池田市', 439.09, '-', true],
-  ['JP3YEN', '大阪 泉大津市', 434.20, '+', true],
-  ['JP3YHX', '大阪 寝屋川市', 439.43, '-', true],
-  ['JP3YIB', '大阪 阪南市', 439.07, '-', true],
+  ['JP3YIC', '和歌山 田辺', 439.49, '-', true, 33.728, 135.378],
+  ['JP3YIH', '和歌山 串本', 439.27, '-', true, 33.473, 135.781],
+  ['JP2YDV', '三重 熊野', 439.47, '-', true, 33.889, 136.100],
+  ['JP3YHJ', '大阪 東大阪（生駒山）', 439.01, '-', false, 34.678, 135.678],
+  ['JP3YHH', '大阪 平野区（アイコム本社）', 439.39, '-', true, 34.617, 135.547],
+  ['JR3VG', '大阪 天王寺区', 434.40, '+', true, 34.654, 135.519],
+  ['JP3YID', '大阪 浪速区（日本橋）', 439.49, '-', true, 34.659, 135.506],
+  ['JP3YIN', '大阪 中央区大手前', 434.44, '+', true, 34.686, 135.522],
+  ['JR3VH', '大阪 中央区谷町', 439.23, '-', true, 34.678, 135.517],
+  ['JP3YHT', '大阪 堺市南区', 439.31, '-', true, 34.488, 135.497],
+  ['JP3YDH', '大阪 池田市', 439.09, '-', true, 34.822, 135.428],
+  ['JP3YEN', '大阪 泉大津市', 434.20, '+', true, 34.504, 135.410],
+  ['JP3YHX', '大阪 寝屋川市', 439.43, '-', true, 34.766, 135.628],
+  ['JP3YIB', '大阪 阪南市', 439.07, '-', true, 34.360, 135.240],
 ];
 const APRS_HZ = 144_660_000;
 const FM = 0x05, DV = 0x17;
 const rptCall = (call, module) => (call + '       ').slice(0, 7) + module;   // 7 文字目までコールサイン、8 文字目がモジュール
+
+// 近いレピーター。位置（lat, lon）から距離の近い順に [{ i, rep, km }]。G（ゲートウェイ）の無い局は後ろ
+// 局の位置は市区町村（生駒山などは山）のおおよその位置で、数 km ずれることがある（2026-12-16）
+function distKm(lat1, lon1, lat2, lon2) {
+  const r = Math.PI / 180;
+  const a = Math.sin((lat2 - lat1) * r / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin((lon2 - lon1) * r / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.sqrt(a));
+}
+function nearRepeaters(lat, lon) {
+  return REPEATERS.map((rep, i) => ({ i, rep, km: distKm(lat, lon, rep[5], rep[6]) }))
+    .sort((a, b) => (b.rep[4] - a.rep[4]) || (a.km - b.km));
+}
+const FAR_KM = 60;   // これより遠ければ「近くに一覧の局がない」
+// 位置から近い局を選んで 4 の一覧を合わせる。選んだ局か null
+function pickNearRepeater(lat, lon) {
+  const list = nearRepeaters(lat, lon);
+  const top = list.slice(0, 3).map((x) => `${x.rep[0]} ${x.rep[1]} ${x.km.toFixed(0)} km`).join('、');
+  $('repNear').textContent = `近い順: ${top}`;
+  const best = list[0];
+  if (!best || best.km > FAR_KM) {
+    $('repNear').textContent += `（${FAR_KM} km 以内に一覧の局がありません）`;
+    return null;
+  }
+  $('rep').value = String(best.i);
+  save('rep', $('rep').value);
+  return best;
+}
 
 function chosenRepeater() {
   const i = $('rep').value;
@@ -295,6 +322,11 @@ async function sendOnce(force) {
     const pos = await readPosition();
     if (pos.err) { log(`送りませんでした: ${pos.err}`); return false; }
     showPosition(pos);
+    if (dprs && $('autoRep').checked && $('autoTune').checked) {
+      const near = pickNearRepeater(pos.lat, pos.lon);
+      if (!near) { log(`送りませんでした: ${FAR_KM} km 以内に一覧のレピーターがありません（本体の DR モードで選び、「本体の今の設定のまま」で送ってください）`); return false; }
+      log(`近いレピーター: ${near.rep[0]} ${near.rep[1]}（約 ${near.km.toFixed(0)} km）`);
+    }
     const p = buildPacket(pos.lat, pos.lon);
     if (p.err) { log(`送りませんでした: ${p.err}`); return false; }
     preview();
@@ -544,6 +576,16 @@ function init() {
   const showKind = () => { $('dprsBox').hidden = !isDprs(); preview(); };
   $('kind').addEventListener('change', () => { save('kind', $('kind').value); showKind(); });
   $('rep').addEventListener('change', () => save('rep', $('rep').value));
+  $('autoRep').checked = load('autoRep', '1') === '1';
+  $('autoRep').addEventListener('change', () => save('autoRep', $('autoRep').checked ? '1' : '0'));
+  $('nearBtn').addEventListener('click', async () => {
+    $('repNear').textContent = '位置を読んでいます…';
+    const p = await readPosition();
+    if (p.err) { $('repNear').textContent = p.err; return; }
+    showPosition(p);
+    const near = pickNearRepeater(p.lat, p.lon);
+    if (near) log(`近いレピーターを選びました: ${near.rep[0]} ${near.rep[1]}（約 ${near.km.toFixed(0)} km）`);
+  });
   $('autoTune').addEventListener('change', () => save('autoTune', $('autoTune').checked ? '1' : '0'));
   $('dvBtn').disabled = !hasSerial && !hasUsb;
   $('dvBtn').addEventListener('click', async () => {
