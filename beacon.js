@@ -222,32 +222,54 @@ async function tuneFor(dprs) {
   if (saved.hz == null || !saved.mode) return { err: '今の周波数・モードが読めないので、合わせずにやめました' };
   const fail = (what) => ({ err: `${what}を変えられませんでした（無線機を VFO にしてください）`, restore: saved });
   if (!dprs) {
-    if (saved.dup !== 0x10 && !await radio.setDuplex(0x10)) return fail('シフト');
-    if (!await radio.setFreq(APRS_HZ)) return fail('周波数');
-    if (!await radio.setMode(FM, 0x01, 0x01)) return fail('モード（FM-D）');
+    if (saved.dup !== 0x10 && !await retry(() => radio.setDuplex(0x10))) return fail('シフト');
+    if (!await retry(() => radio.setFreq(APRS_HZ))) return fail('周波数');
+    if (!await retry(() => radio.setMode(FM, 0x01, 0x01))) return fail('モード（FM-D）');
     log('144.660 MHz・FM-D に合わせました');
   } else {
     const [call, , mhz, shift, gw] = rep;
-    if (!await radio.setFreq(Math.round(mhz * 1e6))) return fail('周波数');
-    if (!await radio.setModeOnly(DV)) return fail('モード（DV）');
-    if (!await radio.setDuplex(shift === '-' ? 0x11 : 0x12)) return fail('シフト');
-    if (saved.off !== 5_000_000 && !await radio.setOffset(5_000_000)) return fail('送信のずれ（5 MHz）');
-    if (!await radio.setDvCalls('CQCQCQ', rptCall(call, 'A'), gw ? rptCall(call, 'G') : '')) return fail('D-STAR のコールサイン');
+    if (!await retry(() => radio.setFreq(Math.round(mhz * 1e6)))) return fail('周波数');
+    if (!await retry(() => radio.setModeOnly(DV))) return fail('モード（DV）');
+    if (!await retry(() => radio.setDuplex(shift === '-' ? 0x11 : 0x12))) return fail('シフト');
+    if (saved.off !== 5_000_000 && !await retry(() => radio.setOffset(5_000_000))) return fail('送信のずれ（5 MHz）');
+    if (!await retry(() => radio.setDvCalls('CQCQCQ', rptCall(call, 'A'), gw ? rptCall(call, 'G') : ''))) return fail('D-STAR のコールサイン');
     log(`${call}（${mhz.toFixed(2)} MHz・DV・${shift}5 MHz）に合わせました`);
   }
   await sleep(300);
   return saved;
 }
 
-// 覚えておいた周波数・モードに戻す
+// 設定の命令を、受け付けるまで 3 回まで送る（送信を終えた直後の IC-705 は返事が遅れることがある。2026-12-15）
+async function retry(fn) {
+  for (let i = 0; i < 3; i++) {
+    if (await fn()) return true;
+    await sleep(400);
+  }
+  return false;
+}
+
+// 覚えておいた周波数・モードに戻す。シフトを先に戻し、最後に読み直して確かめる
 async function restoreTune(saved) {
   if (!saved) return;
-  const bad = [];
-  if (saved.calls && !await radio.setDvCalls(saved.calls.slice(0, 8), saved.calls.slice(8, 16), saved.calls.slice(16, 24))) bad.push('D-STAR のコールサイン');
-  if (!await radio.setFreq(saved.hz)) bad.push('周波数');
-  if (!await radio.setMode(...saved.mode.slice(0, 3))) bad.push('モード');
-  if (saved.dup != null && !await radio.setDuplex(saved.dup)) bad.push('シフト');
-  if (saved.off != null && saved.off !== 5_000_000 && !await radio.setOffset(saved.off)) bad.push('送信のずれ');
+  await sleep(1000);   // 送信が終わり切ってから（送信中に周波数を変えると、送信の側に入ってしまうため）
+  const sameMode = (m) => m && m[0] === saved.mode[0] && m[1] === saved.mode[1];
+  let bad = [];
+  for (let round = 0; round < 2; round++) {
+    bad = [];
+    if (saved.dup != null && !await retry(() => radio.setDuplex(saved.dup))) bad.push('シフト');
+    if (!await retry(() => radio.setMode(...saved.mode.slice(0, 3)))) bad.push('モード');
+    if (!await retry(() => radio.setFreq(saved.hz))) bad.push('周波数');
+    if (saved.off != null && saved.off !== 5_000_000 && !await retry(() => radio.setOffset(saved.off))) bad.push('送信のずれ');
+    if (saved.calls && !await retry(() => radio.setDvCalls(saved.calls.slice(0, 8), saved.calls.slice(8, 16), saved.calls.slice(16, 24)))) bad.push('D-STAR のコールサイン');
+    // 読み直して確かめる
+    await sleep(200);
+    const hz = await radio.readFreq(), m = await radio.readMode(), dup = await radio.readDuplex();
+    if (hz !== saved.hz && !bad.includes('周波数')) bad.push('周波数');
+    if (!sameMode(m) && !bad.includes('モード')) bad.push('モード');
+    if (saved.dup != null && dup !== saved.dup && !bad.includes('シフト')) bad.push('シフト');
+    if (!bad.length) break;
+    if (round === 0) { log(`戻り切らなかったので、もう一度戻します（${bad.join('・')}）`); await sleep(800); }
+  }
   if (bad.length) log(`元に戻せなかったもの: ${bad.join('・')}（無線機で確かめてください）`);
   else log('元の周波数・モードに戻しました');
   await refreshFreq();
@@ -303,7 +325,7 @@ async function sendOnce() {
 
 function txStart() { txing = true; document.body.classList.add('txing'); showState(); }
 async function txEnd() {
-  if (!await radio.ptt(false)) { log('受信に戻す返事がありません。もう一度送ります'); radio.pttOffNow(); }
+  if (!await radio.ptt(false) && !await radio.ptt(false)) { log('受信に戻す返事がありません。もう一度送ります'); radio.pttOffNow(); }
   txing = false;
   document.body.classList.remove('txing');
 }
@@ -314,7 +336,7 @@ async function transmit(p, note) {
   const guard = setTimeout(() => { log('時間になったので音を止めます'); audio.stop(); }, ms + 2000);
   let ok = false;
   try {
-    if (!await radio.ptt(true)) throw new Error('本体が送信を受け付けませんでした');
+    if (!await radio.ptt(true) && !await radio.ptt(true)) throw new Error('本体が送信を受け付けませんでした');
     await sleep(80);
     if (!await audio.play(p.samples, RATE)) throw new Error('音を出せませんでした');
     await sleep(60);
@@ -335,11 +357,11 @@ async function transmitDprs(p, note) {
   txStart();
   let ok = false;
   try {
-    if (!await radio.ptt(true)) throw new Error('本体が送信を受け付けませんでした');
+    if (!await radio.ptt(true) && !await radio.ptt(true)) throw new Error('本体が送信を受け付けませんでした');
     await sleep(500);
     await dvPort.write(p.line);
-    // 遅いデータはおよそ 1 秒に 40 文字ほど。余裕を見て待つ
-    await sleep(800 + p.line.length * 25);
+    // 遅いデータはとても遅い。文が全部載るように、余裕を見て待つ（60 文字で約 4 秒。2026-12-15 に延ばした）
+    await sleep(1200 + p.line.length * 50);
     ok = true;
   } catch (e) {
     log(`送信の途中で止めました（${e.message}）`);

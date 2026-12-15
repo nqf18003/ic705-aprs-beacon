@@ -215,8 +215,9 @@ const Radio = (() => {
         const s = this.rxBuf.lastIndexOf(0xFE, this.rxBuf.length - 2);
         const frame = s >= 1 && this.rxBuf[s - 1] === 0xFE ? this.rxBuf.slice(s - 1) : null;
         this.rxBuf = [];
-        // 自分あて（E0）と、ダイヤルを回したときなどに本体から来る知らせ（00 あて）だけを見る。自分の送ったもののこだまは見ない
-        if (!frame || frame.length < 6 || (frame[2] !== CTRL && frame[2] !== 0x00)) continue;
+        // 自分あて（E0）の返事だけを見る。自分の送ったもののこだまと、本体から来る知らせ（00 あて。送信のたびに
+        // 送信の周波数も来るので、今の周波数と取り違える。2026-12-15）は見ない
+        if (!frame || frame.length < 6 || frame[2] !== CTRL) continue;
         const body = frame.slice(4, -1);
         this.waiters = this.waiters.filter((w) => { if (w.match(body)) { w.resolve(body); return false; } return true; });
       }
@@ -239,10 +240,10 @@ const Radio = (() => {
       });
     }
 
-    // 03 の返事か、本体から来る周波数の知らせ（00）。来なければもう一度送る
+    // 03 の返事。来なければもう一度送る
     async readFreq() {
       for (let i = 0; i < 2; i++) {
-        const b = await this.ask([0x03], (x) => (x[0] === 0x03 || x[0] === 0x00) && x.length >= 6);
+        const b = await this.ask([0x03], (x) => x[0] === 0x03 && x.length >= 6);
         if (b) return bcdToHz(b.slice(1, 6));
       }
       return null;
@@ -265,7 +266,7 @@ const Radio = (() => {
 
     // 設定の命令を送り、FB（受け付けた）なら true
     async cmdOk(cmd) {
-      const b = await this.ask(cmd, (x) => x[0] === 0xFB || x[0] === 0xFA, 800);
+      const b = await this.ask(cmd, (x) => x[0] === 0xFB || x[0] === 0xFA, 1200);
       return !!b && b[0] === 0xFB;
     }
     // 読む命令。返事の中身（命令の後ろ）か null
