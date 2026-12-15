@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IC-705 USB の確かめ（WebUSB）</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>IC-705 USB の確かめ（WebUSB）</h1>
+  <p class="note">Android の Chrome で、IC-705 が USB の機器として見えるか、中の部品がどんな種類かを調べます。
+    送信はしません（最後のボタンは周波数を読むだけです）。
+    <a href="beacon.html">ビーコンのページ</a></p>
+
+  <section>
+    <h2>1. 機器を選ぶ</h2>
+    <p class="note">ほかのアプリ（FT8TW など）が IC-705 を使っていたら、先に閉じてください。Android では、USB の機器を使えるアプリは同時に1つだけです。</p>
+    <div class="row">
+      <button id="pickBtn" type="button">IC-705 を探す</button>
+      <button id="pickAllBtn" type="button">すべての USB 機器から選ぶ</button>
+    </div>
+    <p class="note" id="envNote"></p>
+  </section>
+
+  <section>
+    <h2>2. 中身</h2>
+    <pre class="log" id="info">（まだ選んでいません）</pre>
+    <div class="row">
+      <button id="copyBtn" type="button" disabled>結果を写す（貼り付け用）</button>
+    </div>
+    <p class="note">機器の製造番号は表示しません。</p>
+  </section>
+
+  <section>
+    <h2>3. 周波数を読んでみる（CI-V）</h2>
+    <p class="note">選んだ口に CI-V の「周波数を読む」（FE FE A4 E0 03 FD）を1回送り、返事を表示します。DTR・RTS は OFF にします（送信にはなりません）。</p>
+    <div class="row">
+      <label for="ifc">口（インターフェース）</label>
+      <select id="ifc"></select>
+      <label for="kind">話しかけ方</label>
+      <select id="kind">
+        <option value="auto">自動</option>
+        <option value="cp210x">CP210x 型</option>
+        <option value="cdc">CDC-ACM 型</option>
+        <option value="raw">そのまま（設定しない）</option>
+      </select>
+    </div>
+    <div class="row">
+      <label for="baud">速さ</label>
+      <select id="baud">
+        <option>115200</option><option>57600</option><option>38400</option><option selected>19200</option><option>9600</option><option>4800</option>
+      </select>
+      <label for="addr">CI-V アドレス</label>
+      <input id="addr" type="text" value="A4" size="3" maxlength="2" spellcheck="false">
+      <button id="readBtn" type="button" disabled>周波数を読む</button>
+    </div>
+    <div class="row"><span class="freq" id="freq">--- MHz</span></div>
+  </section>
+
+  <section>
+    <h2>記録</h2>
+    <pre class="log" id="log"></pre>
+  </section>
+</main>
+<script src="usbcheck.js"></script>
+</body>
+</html>

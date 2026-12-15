@@ -2,6 +2,7 @@
 
 **▶ ページを開く：https://nqf18003.github.io/ic705-aprs-beacon/beacon.html**
 （音の試験のページ：https://nqf18003.github.io/ic705-aprs-beacon/）
+（Android の USB の確かめ：https://nqf18003.github.io/ic705-aprs-beacon/usbcheck.html ）
 
 アイコム IC-705 を USB でパソコンや Android の Chrome につなぎ、APRS（144.660 MHz、1200 bps）と D-PRS（D-STAR）で位置を送るウェブページです。
 IC-705 には APRS の機能がないので、ページが APRS の音を作り、USB オーディオで無線機へ送ります。
