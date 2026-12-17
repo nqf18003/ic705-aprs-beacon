@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IC-705 APRS 音の試験</title>
-<link rel="stylesheet" href="style.css?v=2026-12-17-1">
+<link rel="stylesheet" href="style.css?v=2026-12-17-2">
 </head>
 <body>
 <main>
   <h1>IC-705 APRS 音の試験</h1>
-  <p class="note">版 2026-12-17-1（古い版が出たら再読み込みしてください）</p>
+  <p class="note">版 2026-12-17-2（古い版が出たら再読み込みしてください）</p>
   <p class="note"><a href="beacon.html">ビーコンのページへ</a>（決まった間隔で自動で送る）</p>
   <p class="note">APRS（1200 bps）の音をこの端末で作って、USB ケーブルで IC-705 に入るかを試すページです。
     音を出すだけなら電波は出ません。送信は下の「4. 送信して試す」でだけ行います。</p>
@@ -31,6 +31,7 @@
       <input id="vol" type="range" min="1" max="100" value="50">
       <span id="volVal">50%</span>
     </div>
+    <p class="note">おすすめ: IC-705 の USB MOD Level（変調入力レベル）8%・この「大きさ」50%・端末の音量は最大。端末の音量が小さすぎると、送信しても音が載りません。</p>
     <h3>試しの音（送信しない）</h3>
     <div class="row">
       <button type="button" class="tone" data-kind="1200">1200 Hz</button>
@@ -111,7 +112,8 @@
     <ul>
       <li>モード: FM にして DATA をオン（FM-D）。周波数は APRS なら 144.660 MHz。</li>
       <li>MENU → SET → 外部端子 → MOD入力 → DATA MOD を「USB」。</li>
-      <li>USB から入る音の大きさ: 外部端子 → USB MOD Level（初期値 50%）。このページの「大きさ」と合わせて調整します。</li>
+      <li>USB から入る音の大きさ: 外部端子 → USB MOD Level（変調入力レベル）を <b>8%</b> くらいに。初期値の 50% では入る音が大きすぎて、変調が上限に張り付きます（音が切りそろえられる）。
+        8% で、このページの「大きさ」50%・端末の音量（パソコンの音量、Android はメディアの音量）最大のとき、上限の少し手前になります（2026-12-17 に別の受信機で測った値）。</li>
       <li>CI-V: 外部端子 → CI-V の「CI-V USB ボーレート」をこのページの速さと合わせる。CI-V アドレスは初期値 A4。</li>
       <li>Web Serial が使えない端末（スマホなど）は、本体の PTT（送信ボタン）を押している間に「試しの音」を出せば、音が入るかを確かめられます。</li>
       <li>音が入っているかは、送信中のメーター（ALC など）や、別の受信機で聞いて確かめます。</li>
@@ -158,9 +160,9 @@
     <pre id="log" class="log"></pre>
   </section>
 </main>
-<script src="aprs.js?v=2026-12-17-1"></script>
-<script src="rx.js?v=2026-12-17-1"></script>
-<script src="app.js?v=2026-12-17-1"></script>
-<script src="rxui.js?v=2026-12-17-1"></script>
+<script src="aprs.js?v=2026-12-17-2"></script>
+<script src="rx.js?v=2026-12-17-2"></script>
+<script src="app.js?v=2026-12-17-2"></script>
+<script src="rxui.js?v=2026-12-17-2"></script>
 </body>
 </html>
