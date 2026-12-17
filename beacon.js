@@ -153,7 +153,7 @@ function buildPacket(lat, lon, msgInfo) {
   if (!src) return { err: 'コールサインを入れてください（例 JA1ABC-7。SSID は 0〜15）' };
   const comment = $('comment').value;
   if (!/^[\x20-\x7E]*$/.test(comment)) return { err: 'コメントは半角の英数字・記号だけにしてください' };
-  if (!(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) return { err: '位置がありません' };
+  if (!msgInfo && !(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) return { err: '位置がありません' };
   const path = $('path').value ? $('path').value.split(',').map(APRS.parseCall) : [];
   const info = msgInfo || APRS.positionInfo(lat, lon, $('sym').value, comment);
   const frame = APRS.buildFrame(src, path, info);
@@ -320,9 +320,11 @@ async function sendOnce(force, msgInfo) {
   try {
     const dprs = typeof force === 'boolean' ? force : isDprs();
     if (dprs && !dvPort.connected) { log('送りませんでした: D-PRS には「DV データ」の COM（COM17）につないでください'); return false; }
-    const pos = await readPosition();
+    // APRS のメッセージ（スポット・/time・ack）は位置が要らないので読まない（2026-12-17。D-PRS は近いレピーターを選ぶのに使う）
+    const needPos = !msgInfo || dprs;
+    const pos = needPos ? await readPosition() : { note: 'メッセージ' };
     if (pos.err) { log(`送りませんでした: ${pos.err}`); return false; }
-    showPosition(pos);
+    if (needPos) showPosition(pos);
     if (dprs && $('autoRep').checked && $('autoTune').checked) {
       const near = pickNearRepeater(pos.lat, pos.lon);
       if (!near) { log(`送りませんでした: ${FAR_KM} km 以内に一覧のレピーターがありません（本体の DR モードで選び、「本体の今の設定のまま」で送ってください）`); return false; }
@@ -674,6 +676,37 @@ async function timeCmd() {
   if (got.length) log(`APRS2SOTA に送りました（${got.join('・')}）。aprs.fi のメッセージのページに APRS2SOTA から時刻の返事が来れば、その道は通っています`);
   $('testLink').href = `https://aprs.fi/?c=message&call=${encodeURIComponent(me)}`;
   $('testLinkRow').hidden = !got.length;
+}
+
+// ---- 6. 受信して ack を返す（2026-12-17） ----
+// rxui.js が自分あての番号付きメッセージを解読すると rxOnMessage を呼ぶ。APRS（144.660 MHz）で「:送り主___:ack番号」を返す。
+// デジピーターの中継などで同じものが続けて届くので、同じ送り主・番号には 20 秒に 1 回だけ返す（送り直されたものには、また返す）
+const acked = new Map();   // 「送り主|番号」→ 返した時刻
+let ackChain = Promise.resolve();
+function rxOnMessage(m) {
+  if (!$('rxAck').checked) return;
+  const key = `${m.from}|${m.msgNo}`;
+  const now = Date.now();
+  for (const [k, at] of acked) if (now - at > 10 * 60000) acked.delete(k);
+  if (acked.has(key) && now - acked.get(key) < 20000) return;
+  acked.set(key, now);
+  if (m.demo && !radio.demo) { log(`（デモ）${m.from} に ack${m.msgNo} を返すところです（電波は出しません。デモの無線機につないだときは送ります）`); return; }
+  ackChain = ackChain.then(() => sendAck(m.from, m.msgNo)).catch((e) => log(`ack の途中で止まりました（${e.message}）`));
+}
+window.rxOnMessage = rxOnMessage;
+
+async function sendAck(to, no) {
+  const what = `${to} に ack${no}`;
+  if (!radio.connected) { log(`${what} は返せませんでした: 無線機につないでいません`); rxNoteMine(`${what} は返せませんでした（無線機につないでいない）`); return; }
+  if (!$('txOk').checked) { log(`${what} は返しませんでした: 「送信してよい」にチェックがありません`); rxNoteMine(`${what} は返しませんでした（「送信してよい」がない）`); return; }
+  await sleep(1500 + Math.random() * 1500);   // デジピーターの中継が終わるのを少し待つ
+  for (let w = 0; busy; w += 500) {   // ほかの送信の最中なら終わるまで待つ（最大 30 秒）
+    if (w >= 30000) { log(`${what} は返せませんでした: ほかの送信が終わらない`); return; }
+    await sleep(500);
+  }
+  const ok = await sendOnce(false, APRS.messageInfo(to, `ack${no}`));
+  log(ok ? `${what} を返しました` : `${what} は返せませんでした`);
+  rxNoteMine(ok ? `${what} を返しました` : `${what} は返せませんでした（記録を見てください）`);
 }
 
 // aprs.fi の自分のページ（コールサインは入れたものから、その場で作る）

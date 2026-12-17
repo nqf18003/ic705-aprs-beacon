@@ -57,15 +57,30 @@ function rxFrame(bytes) {
   rx.count++;
   $('rxCount').textContent = String(rx.count);
   const me = APRS.parseCall($('call').value);
-  const m = RX.parseMessage(p.info);
+  // iGate がネットから流したもの（}…）は、中の送り主と中身で見る（APRS2SOTA の返事など。2026-12-17）
+  const tp = RX.parseThirdParty(p.info);
+  const from = tp ? tp.src : p.src;
+  const m = RX.parseMessage(tp ? tp.info : p.info);
   let mine = null;
   if (m && me && m.to.toUpperCase() === APRS.callText(me)) {
-    mine = m.ack ? `${p.src} から受け取りの知らせ（ack${m.ack}）`
-      : m.rej ? `${p.src} から断りの知らせ（rej${m.rej}）`
-        : `${p.src} から: ${m.body}${m.msgNo ? `（番号 ${m.msgNo}）` : ''}`;
+    const via = tp ? `（${p.src} がネットから流したもの）` : '';
+    mine = m.ack ? `${from} から受け取りの知らせ（ack${m.ack}）${via}`
+      : m.rej ? `${from} から断りの知らせ（rej${m.rej}）${via}`
+        : `${from} から: ${m.body}${m.msgNo ? `（番号 ${m.msgNo}）` : ''}${via}`;
     log(`${rx.demo ? '（デモ）' : ''}自分あてのメッセージ: ${mine}`);
   }
   rxShow(p, mine);
+  // 番号付きのメッセージなら、ページに ack の係があれば知らせる（ビーコンのページだけ。音の試験のページは返さない）
+  if (mine && !m.ack && !m.rej && m.msgNo && typeof window.rxOnMessage === 'function') {
+    window.rxOnMessage({ from, msgNo: m.msgNo, body: m.body, demo: rx.demo });
+  }
+}
+
+// 自分あての欄に 1 行足す（ack を返したことなど）
+function rxNoteMine(text) {
+  const d = new Date();
+  const t = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+  $('rxMine').textContent = `${t} ${text}\n` + $('rxMine').textContent;
 }
 
 async function rxStart() {

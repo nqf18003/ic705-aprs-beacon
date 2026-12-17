@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IC-705 APRS ビーコン</title>
-<link rel="stylesheet" href="style.css?v=2026-12-17-2">
+<link rel="stylesheet" href="style.css?v=2026-12-17-3">
 </head>
 <body>
 <main>
   <h1>IC-705 APRS ビーコン</h1>
-  <p class="note">版 2026-12-17-2（古い版が出たら再読み込みしてください）</p>
+  <p class="note">版 2026-12-17-3（古い版が出たら再読み込みしてください）</p>
   <p class="note">決まった間隔で、自分の位置を APRS（144.660 MHz・1200 bps）で送ります。音は USB ケーブルで無線機へ、送信の切り替えは USB の CI-V で行います。
     <a href="index.html">音の試験ページ</a></p>
 
@@ -203,6 +203,41 @@
   </section>
 
   <section>
+    <h2>6. 受信して ack を返す（実験）</h2>
+    <p class="note">IC-705 の受信の音（USB）を聞いて APRS を解読します。自分あて（3 のコールサイン、SSID まで同じ）の番号付きメッセージ（APRS2SOTA の返事など）が来たら、
+      <b>APRS（144.660 MHz）で受け取りの知らせ（ack）を返します</b>。ack を返さないと、相手は同じメッセージを送り直し続けます。
+      IC-705 は 144.660 MHz・<b>FM（D なし）</b>・FIL1 にして待ちます（FM-D だと読みにくい）。送るときだけ FM-D に切り替えて戻します（4 の「合わせる」のとき）。</p>
+    <label class="check"><input id="rxAck" type="checkbox" checked> 自分あてのメッセージに ack を返す（5 の「送信してよい」にチェックがあるときだけ）</label>
+    <div class="row">
+      <button id="rxListBtn" type="button">入り口の一覧を読む</button>
+      <select id="rxDev" aria-label="音の入り口"><option value="">いつもの入り口</option></select>
+    </div>
+    <div class="row">
+      <button id="rxStartBtn" type="button">聞く</button>
+      <button id="rxStopBtn" type="button">止める</button>
+      <button id="rxDemoBtn" type="button">デモの音で試す</button>
+    </div>
+    <div class="row">
+      <label class="check"><input id="rxMon" type="checkbox"> 受けている音をこの端末で鳴らす（モニター）</label>
+      <select id="rxOut" aria-label="モニターの出し先"><option value="">いつもの出し先</option></select>
+    </div>
+    <div class="row">
+      <button id="rxSaveBtn" type="button">直前の 30 秒を保存（WAV）</button>
+    </div>
+    <div class="row">
+      <label for="rxLevel">音の大きさ</label>
+      <meter id="rxLevel" min="0" max="1" value="0"></meter>
+      <span class="note" id="rxLevelText">　</span>
+      <span class="note">解読した数 <span id="rxCount">0</span></span>
+    </div>
+    <p class="note">「デモの音で試す」は電波を出しません（デモの無線機につないだときだけ、ack を送る動きまで試せます）。</p>
+    <h3>自分あてのメッセージ・返した ack</h3>
+    <pre id="rxMine" class="log"></pre>
+    <h3>受けたもの（新しいものが上）</h3>
+    <pre id="rxAll" class="log"></pre>
+  </section>
+
+  <section>
     <h2>送った記録</h2>
     <pre id="sent" class="log"></pre>
   </section>
@@ -212,8 +247,10 @@
     <pre id="log" class="log"></pre>
   </section>
 </main>
-<script src="aprs.js?v=2026-12-17-2"></script>
-<script src="radio.js?v=2026-12-17-2"></script>
-<script src="beacon.js?v=2026-12-17-2"></script>
+<script src="aprs.js?v=2026-12-17-3"></script>
+<script src="radio.js?v=2026-12-17-3"></script>
+<script src="beacon.js?v=2026-12-17-3"></script>
+<script src="rx.js?v=2026-12-17-3"></script>
+<script src="rxui.js?v=2026-12-17-3"></script>
 </body>
 </html>

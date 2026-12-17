@@ -300,7 +300,16 @@
     return { to, body, msgNo };
   }
 
-  const RX = { AfskDemod, parseFrame, parseMessage };
+  // 第三者の形（}SRC>DEST,PATH:INFO。iGate がネットから電波に流したもの）→ { src, dest, path, info }。違えば null
+  // 例（2026-12-17 実機の形。コールサインは見本）: }APRS2SOTA>APZS20,TCPIP,JA1XYZ-10*::JA1ABC-7 :17-Dec-2026 12:24 UTC{495
+  function parseThirdParty(info) {
+    if (!info || info[0] !== '}') return null;
+    const m = /^\}([A-Za-z0-9-]{1,9})>([^,:]+)((?:,[^,:]+)*):([\s\S]*)$/.exec(info);
+    if (!m) return null;
+    return { src: m[1].toUpperCase(), dest: m[2], path: m[3] ? m[3].slice(1).split(',') : [], info: m[4] };
+  }
+
+  const RX = { AfskDemod, parseFrame, parseMessage, parseThirdParty };
   if (typeof module !== 'undefined') module.exports = RX;
   else root.RX = RX;
 })(typeof window !== 'undefined' ? window : this);
