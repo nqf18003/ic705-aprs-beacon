@@ -80,7 +80,7 @@ function rxFrame(bytes) {
 
 async function rxStart() {
   if (rx.ctx) return;
-  // ページに係があれば、受信の前に無線機を切り替える（APRS のページ: 144.660 MHz・FM・FIL1）
+  // ページに係があれば、受信の前に無線機を切り替える（APRS のページ: 144.660 MHz・FM-D・FIL1）
   if (typeof window.rxBeforeStart === 'function') { try { await window.rxBeforeStart(); } catch (e) { log(`周波数・モードの切り替えで止まりました（${e.message}）`); } }
   try {
     const devId = $('rxDev').value;

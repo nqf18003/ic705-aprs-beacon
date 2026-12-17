@@ -573,19 +573,19 @@ async function msgSend() {
   } finally { msgRun = false; updateButtons(); }
 }
 
-// ---- 受信開始の前に、IC-705 を 144.660 MHz・FM（D なし）・FIL1・シンプレックスに切り替える（rxui.js が呼ぶ。2026-12-17） ----
-// FM-D や FIL2・3 では受けた APRS が読みにくい（2026-12-17 の録音で確かめた）
+// ---- 受信開始の前に、IC-705 を 144.660 MHz・FM-D・FIL1・シンプレックスに切り替える（rxui.js が呼ぶ。2026-12-17） ----
+// 送信と同じ FM-D にそろえた（2026-12-18。一晩の比べで FM と FM-D の受かり方に差はなかった）。FIL2・3 は試していない
 async function rxBeforeStart() {
   if (!radio.connected) { log('無線機に接続していないので、周波数・モードは切り替えずに受信します'); return; }
   if (busy) { log('送信の準備中なので、周波数・モードは切り替えずに受信します'); return; }
-  log('受信のため、144.660 MHz・FM・FIL1 に切り替えます');
+  log('受信のため、144.660 MHz・FM-D・FIL1 に切り替えます');
   busy = true; updateButtons();
   try {
     const bad = [];
     if (!await retry(() => radio.setDuplex(0x10))) bad.push('シフト');
     if (!await retry(() => radio.setFreq(APRS_HZ))) bad.push('周波数');
-    if (!await retry(() => radio.setMode(FM, 0x00, 0x01))) bad.push('モード（FM・FIL1）');
-    log(bad.length ? `切り替えられなかったもの: ${bad.join('・')}（無線機を VFO にしてください）` : '144.660 MHz・FM・FIL1 に切り替えました');
+    if (!await retry(() => radio.setMode(FM, 0x01, 0x01))) bad.push('モード（FM-D・FIL1）');
+    log(bad.length ? `切り替えられなかったもの: ${bad.join('・')}（無線機を VFO にしてください）` : '144.660 MHz・FM-D・FIL1 に切り替えました');
   } finally { busy = false; updateButtons(); }
   await refreshFreq();
 }
