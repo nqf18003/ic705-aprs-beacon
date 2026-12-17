@@ -80,6 +80,8 @@ function rxFrame(bytes) {
 
 async function rxStart() {
   if (rx.ctx) return;
+  // ページに係があれば、受信の前に無線機を切り替える（APRS のページ: 144.660 MHz・FM・FIL1）
+  if (typeof window.rxBeforeStart === 'function') { try { await window.rxBeforeStart(); } catch (e) { log(`周波数・モードの切り替えで止まりました（${e.message}）`); } }
   try {
     const devId = $('rxDev').value;
     if (!devId) log('入力元が「既定の入力元」です。何も読めないときは「入力元の一覧」で IC-705 の USB の音を選んでください');
@@ -87,6 +89,7 @@ async function rxStart() {
     rx.stream = await navigator.mediaDevices.getUserMedia({ audio: {
       deviceId: devId ? { exact: devId } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
     rx.ctx = new AudioContext();
+    if (rx.ctx.state === 'suspended') { try { await rx.ctx.resume(); } catch (e) { /* 無視 */ } }
     const srcNode = rx.ctx.createMediaStreamSource(rx.stream);
     rx.node = rx.ctx.createScriptProcessor(4096, 1, 1);
     rx.demod = new RX.AfskDemod(rx.ctx.sampleRate, rxFrame);

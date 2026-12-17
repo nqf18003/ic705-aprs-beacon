@@ -399,11 +399,15 @@ const Radio = (() => {
           two(y / 100 | 0), two(y % 100), two(now.getUTCMonth() + 1), two(now.getUTCDate()), two(now.getUTCHours()), two(now.getUTCMinutes()), two(now.getUTCSeconds())];
         this.reply([0x23, 0x00, ...data]);
       } else if (c[0] === 0x15 && c[1] === 0x01) this.reply([0x15, 0x01, Date.now() < this.busyUntil ? 0x01 : 0x00]);
-      else if (c[0] === 0x1C && c[1] === 0x00) { this.tx = c[2] === 0x01; this.reply([0xFB]); }
+      else if (c[0] === 0x1C && c[1] === 0x00) {
+        // 送信を終えたら、レピーターの返事を受けたことにする（電源を入れてから何も受けていなければ FF 埋め。2026-12-17）
+        if (this.tx && c[2] === 0x00 && this.mode && this.mode[0] === 0x17) this.dvHeard = true;
+        this.tx = c[2] === 0x01; this.reply([0xFB]);
+      }
       else if (c[0] === 0x20 && c.length === 3 && c[2] === 0x02) {
         // 受けた DV の情報（IC-705 CI-V リファレンスの並び。中身はそれらしいもの）
         const a = (s) => [...s].map((x) => x.charCodeAt(0));
-        const data = c[1] === 0x00 ? [0x08, 0x03, ...a('JP3YIN B'), ...a('    '), ...a('JA1ABC  '), ...a('JP3YIN G'), ...a('JP3YIN B')]
+        const data = c[1] === 0x00 ? (this.dvHeard ? [0x00, 0x02, ...a('JP3YIN A'), ...a('    '), ...a('JA1ABC  '), ...a('JP3YIN A'), ...a('JP3YIN A')] : [0x00, 0x00, ...new Array(36).fill(0xFF)])
           : c[1] === 0x01 ? [...a('DEMO REPLY          '), ...a('JP3YIN B'), ...a('    ')] : [0x20];
         this.reply([0x20, c[1], 0x02, ...data]);
       }

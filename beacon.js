@@ -28,7 +28,7 @@ function sentLog(msg) {
   el.scrollTop = el.scrollHeight;
 }
 
-const radio = new Radio.CivLink({ log, onClose: () => { log('切断しました'); if (summitRun) summitStop = true; setConnUi(false); } });
+const radio = new Radio.CivLink({ log, onClose: () => { log('切断しました'); setConnUi(false); } });
 const audio = new Radio.AudioOut({ log });
 const dvPort = new Radio.DataPort({ log, onClose: () => { log('DV データの COM を切断しました'); setDvUi(); } });
 
@@ -173,7 +173,7 @@ const isDprs = () => $('kind').value === 'dprs';
 function preview() {
   const lat = Number($('lat').value), lon = Number($('lon').value);
   const haveLatLon = $('lat').value.trim() !== '' && $('lon').value.trim() !== '';
-  const p = haveLatLon ? buildPacket(lat, lon) : { err: '位置がまだありません（「今の位置を読む」か、緯度・経度を入れる）' };
+  const p = haveLatLon ? buildPacket(lat, lon) : { err: '位置情報がまだありません（「位置情報を読む」か、緯度・経度を入れる）' };
   if (p.err) { $('pkt').textContent = p.err; return; }
   $('pkt').textContent = isDprs()
     ? `${p.line.trim()}\n（D-PRS の文。${p.line.length} 文字。経路の欄は使いません）`
@@ -186,24 +186,9 @@ function savePos() {
 }
 
 // ---- 4. 送り方: 周波数とモードを合わせて、あとで戻す ----
-// [コールサイン, 場所, 出てくる周波数 MHz, 送る側のずれ（- は 5 MHz 下で送る、+ は上）, ゲートウェイ（G）あり]
-// アイコムの D-STAR のページ（2026 年 11 月更新）より。IC-705 は 1200 MHz が出ないので 430 MHz だけ
-const REPEATERS = [
-  ['JP3YIC', '和歌山 田辺', 439.49, '-', true, 33.728, 135.378],
-  ['JP3YIH', '和歌山 串本', 439.27, '-', true, 33.473, 135.781],
-  ['JP2YDV', '三重 熊野', 439.47, '-', true, 33.889, 136.100],
-  ['JP3YHJ', '大阪 東大阪（生駒山）', 439.01, '-', false, 34.678, 135.678],
-  ['JP3YHH', '大阪 平野区（アイコム本社）', 439.39, '-', true, 34.617, 135.547],
-  ['JR3VG', '大阪 天王寺区', 434.40, '+', true, 34.654, 135.519],
-  ['JP3YID', '大阪 浪速区（日本橋）', 439.49, '-', true, 34.659, 135.506],
-  ['JP3YIN', '大阪 中央区大手前', 434.44, '+', true, 34.686, 135.522],
-  ['JR3VH', '大阪 中央区谷町', 439.23, '-', true, 34.678, 135.517],
-  ['JP3YHT', '大阪 堺市南区', 439.31, '-', true, 34.488, 135.497],
-  ['JP3YDH', '大阪 池田市', 439.09, '-', true, 34.822, 135.428],
-  ['JP3YEN', '大阪 泉大津市', 434.20, '+', true, 34.504, 135.410],
-  ['JP3YHX', '大阪 寝屋川市', 439.43, '-', true, 34.766, 135.628],
-  ['JP3YIB', '大阪 阪南市', 439.07, '-', true, 34.360, 135.240],
-];
+// レピーターの一覧 REPEATERS は repeaters.js（全国の 430 MHz。2026-12-17）
+// 前の版は一覧の番号で選んだ局を覚えていた。その版の 14 局の並び（覚えた番号をコールサインに直すため）
+const OLD_REP_ORDER = ['JP3YIC', 'JP3YIH', 'JP2YDV', 'JP3YHJ', 'JP3YHH', 'JR3VG', 'JP3YID', 'JP3YIN', 'JR3VH', 'JP3YHT', 'JP3YDH', 'JP3YEN', 'JP3YHX', 'JP3YIB'];
 const APRS_HZ = 144_660_000;
 const FM = 0x05, DV = 0x17;
 const rptCall = (call, module) => (call + '       ').slice(0, 7) + module;   // 7 文字目までコールサイン、8 文字目がモジュール
@@ -230,14 +215,14 @@ function pickNearRepeater(lat, lon) {
     $('repNear').textContent += `（${FAR_KM} km 以内に一覧の局がありません）`;
     return null;
   }
-  $('rep').value = String(best.i);
+  $('rep').value = best.rep[0];
   save('rep', $('rep').value);
   return best;
 }
 
 function chosenRepeater() {
   const i = $('rep').value;
-  return i === '' ? null : REPEATERS[Number(i)];
+  return i === '' ? null : REPEATERS.find((r) => r[0] === i) || null;
 }
 
 // 送る前の周波数などを覚えて、送る用に合わせる。戻す情報（合わせなかったときは null）か、{ err }
@@ -321,16 +306,11 @@ async function sendOnce(force, msgInfo) {
   try {
     const dprs = typeof force === 'boolean' ? force : isDprs();
     if (dprs && !dvPort.connected) { log('送信しませんでした: D-PRS には「DV データ」の COM（COM17）に接続してください'); return false; }
-    // APRS のメッセージ（スポット・/time・ack）は位置が要らないので読まない（2026-12-17。D-PRS は近いレピーターを選ぶのに使う）
-    const needPos = !msgInfo || dprs;
+    // メッセージは位置が要らないので読まない（APRS は 2026-12-17-3 から、D-PRS は近いレピーターの自動選択をやめた 2026-12-17-13 から）
+    const needPos = !msgInfo;
     const pos = needPos ? await readPosition() : { note: 'メッセージ' };
     if (pos.err) { log(`送信しませんでした: ${pos.err}`); return false; }
     if (needPos) showPosition(pos);
-    if (dprs && $('autoRep').checked && $('autoTune').checked) {
-      const near = pickNearRepeater(pos.lat, pos.lon);
-      if (!near) { log(`送信しませんでした: ${FAR_KM} km 以内に一覧のレピーターがありません（本体の DR モードで選び、「本体の今の設定のまま」で送ってください）`); return false; }
-      log(`近いレピーター: ${near.rep[0]} ${near.rep[1]}（約 ${near.km.toFixed(0)} km）`);
-    }
     const p = buildPacket(pos.lat, pos.lon, msgInfo);
     if (p.err) { log(`送信しませんでした: ${p.err}`); return false; }
     if (!msgInfo) preview();
@@ -338,18 +318,6 @@ async function sendOnce(force, msgInfo) {
     const t = await tuneFor(dprs);
     if (t && t.err) { saved = t.restore || null; log(`送信しませんでした: ${t.err}`); return false; }
     saved = t;
-
-    // だれかが送信中なら空くまで待つ（最大 15 秒）
-    if ($('waitClear').checked) {
-      let waited = 0;
-      for (;;) {
-        const sq = await radio.squelchOpen();
-        if (sq !== true) { if (sq == null && waited === 0) log('スケルチの状態が読めないので、待たずに送ります'); break; }
-        if (waited >= 15000) { log('15 秒待っても空かないので、今回は送信しませんでした'); return false; }
-        if (waited === 0) log('だれかが送信中なので待ちます');
-        await sleep(1000); waited += 1000;
-      }
-    }
 
     if (!$('txOk').checked) { log('送信許可が外れたので送信しませんでした'); return false; }
     return dprs ? await transmitDprs(p, pos.note) : await transmit(p, pos.note);
@@ -391,6 +359,9 @@ async function transmit(p, note) {
 
 // D-PRS: 送信して、頭（ヘッダー）が出たあとに文を DV データへ流し、載り切るまで待って受信へ
 async function transmitDprs(p, note) {
+  lastRep = null;
+  // 送信の前に「最後に受けた DV のコールサイン」を読んでおく（あとで変わったかで、今回の返事かを見分ける）
+  const before = await radio.read([0x20, 0x00, 0x02], 900);
   txStart();
   let ok = false;
   try {
@@ -405,6 +376,7 @@ async function transmitDprs(p, note) {
   } finally {
     await txEnd();
   }
+  if (ok) lastRep = await checkRepeaterReply(before);
   if (ok && DEBUG && $('repAck').checked) await readRepeaterReply();
   const rep = chosenRepeater();
   if (ok) sentLog(`D-PRS ${p.line.trim()}　[${rep && $('autoTune').checked ? rep[0] : '本体で選んだ局'}・${note}]`);
@@ -448,103 +420,38 @@ async function readRepeaterReply() {
   else log('本体からの知らせ（実験）: なし');
 }
 
+// D-PRS を送信したあと、レピーターの返事（IC-705 の画面に出るもの）を CI-V の 20 00 02 で読んで、届いたかを決める（2026-12-17）
+// 2026-12-16 実機: JP3YIN に送ると 送り主 JP3YIN A・あて先 = 自分・旗 00 02（No reply）が返り、APRS2SOTA まで届いた。
+// 20 00 02 は「最後に受けたもの」なので、送信の前と同じ中身なら今回の返事か分からない（同じ局に続けて送ると同じ中身になる）。
+// 返す値 { mark: 'ok' | 'same' | 'none', text }
+let lastRep = null;
+const REP_MARK = { ok: 'レピーター応答あり', same: 'レピーター応答（前と同じ・不確か）', none: 'レピーター応答なし' };
+async function checkRepeaterReply(before) {
+  await sleep(1500);   // 返事が届くまで
+  const b = await radio.read([0x20, 0x00, 0x02], 900);
+  const t = (from, n) => (b ? civText(b.slice(from, from + n)).trim() : '');
+  const me = APRS.parseCall($('call').value);
+  let r;
+  if (!b || b.length < 38) r = { mark: 'none', text: 'レピーターの返事を読めませんでした' };
+  else if (b.slice(2).every((x) => x === 0xFF)) r = { mark: 'none', text: 'レピーターの返事はありません' };
+  else if (!me || t(14, 8).split(/\s+/)[0] !== me.call) r = { mark: 'none', text: `レピーターの返事はありません（最後に受けたのは ${t(2, 8)} から ${t(14, 8)} あて）` };
+  else if (before && before.length === b.length && before.every((x, i) => x === b[i])) r = { mark: 'same', text: `レピーターの返事は前と同じ中身です（${t(2, 8)}。今回届いたかは分かりません）` };
+  else r = { mark: 'ok', text: `レピーター ${t(2, 8)} から応答がありました（${DV_FLAG2[b[1] & 7]}）` };
+  log(r.text);
+  return r;
+}
+
 function showState() {
   $('state').textContent = txing ? '送信中' : busy ? '準備中…' : '　';
 }
 
-// ---- 登頂記録（APRS と D-PRS を続けて、決まった回数だけ） ----
-let summitRun = false, summitStop = false;
-let summitLock = null;
-// 送っている間は画面を消さない（スマホは画面が消えると止まるため）
-async function keepAwake(on) {
-  try {
-    if (on && navigator.wakeLock) summitLock = await navigator.wakeLock.request('screen');
-    else if (!on && summitLock) { await summitLock.release(); summitLock = null; }
-  } catch (e) { /* 無くても動く */ }
-}
-async function summitRecord() {
-  if (summitRun) { summitStop = true; log('登頂記録をやめます（送信中なら、それが終わってから）'); return; }
-  if (busy || !radio.connected || !$('txOk').checked) return;
-  const doAprs = $('sumAprs').checked, doDprs = $('sumDprs').checked;
-  if (!doAprs && !doDprs) { $('sumState').textContent = 'APRS か D-PRS にチェックしてください'; return; }
-  const rounds = Number($('sumCount').value);
-  const doSpot = $('spotOn').checked;
-  if (doSpot) { const t = spotText(); if (t.err) { $('sumState').textContent = t.err; return; } }
-  summitRun = true; summitStop = false;
-  updateButtons();
-  await keepAwake(true);
-  const results = [];
-  log(`登頂記録を始めます（${[doAprs && 'APRS', doDprs && 'D-PRS'].filter(Boolean).join('・')}、${rounds} 回）`);
-  try {
-    for (let r = 1; r <= rounds && !summitStop && radio.connected; r++) {
-      if (r > 1) {
-        for (let s = 60; s > 0 && !summitStop; s--) { $('sumState').textContent = `次まで ${s} 秒（${r} / ${rounds} 回目）`; await sleep(1000); }
-        if (summitStop) break;
-      }
-      if (doAprs && !summitStop) {
-        $('sumState').textContent = `APRS を送信中（${r} / ${rounds} 回目）`;
-        results.push(await sendOnce(false));
-      }
-      if (doDprs && !summitStop && radio.connected) {
-        if (!dvPort.connected) { log('D-PRS は送信しませんでした: DV データに接続していません'); results.push(false); }
-        else { $('sumState').textContent = `D-PRS を送信中（${r} / ${rounds} 回目）`; results.push(await sendOnce(true)); }
-      }
-      // SOTAwatch のスポットは 1 回目のあとに 1 度だけ（何度も出ないように）
-      if (r === 1 && doSpot && !summitStop && radio.connected) await sendSpot(doAprs, doDprs);
-    }
-  } finally {
-    summitRun = false;
-    await keepAwake(false);
-    updateButtons();
-  }
-  const ok = results.filter(Boolean).length;
-  $('sumState').textContent = summitStop ? `中止しました（送信 ${ok} 回）` : `終了しました（送信 ${ok} / ${results.length} 回）`;
-  log(`登頂記録: 送信 ${ok} / ${results.length} 回`);
-  showAprsLink(ok > 0);
-}
-
 // ---- メッセージを送る（To・Message）と、やりとり（2026-12-17） ----
 // スポット（APRS2SOTA）・/time・自分あての試しも、ここから送る。返事は 6 の受信で受け、やりとりに出す
-function spotText() {
-  return APRS.sotaSpotText($('spotRef').value, $('spotFreq').value, $('spotMode').value, $('spotCmt').value);
-}
 function nextMsgNo() {
   const n = (Number(load('msgNo', '0')) % 99) + 1;
   save('msgNo', String(n));
   return String(n);
 }
-function showSpot() {
-  const t = spotText();
-  $('spotPrev').textContent = t.err ? t.err : t.text;
-}
-// 無線機の今の周波数・モード → スポットの欄（送る前の、運用しているバンドの値）。読めたら true
-// モードの番号は CI-V の 26 00（00 LSB・01 USB・02 AM・03 CW・04 RTTY・05 FM・06 WFM・07 CW-R・08 RTTY-R・17 DV）。データモードは DATA
-function spotMode(m) {
-  if (!m || m[0] == null) return null;
-  if (m[0] === 0x03 || m[0] === 0x07) return 'CW';
-  if (m[0] === 0x17) return 'DV';
-  if (m[0] === 0x04 || m[0] === 0x08 || m[1]) return 'DATA';
-  if (m[0] === 0x00 || m[0] === 0x01) return 'SSB';
-  if (m[0] === 0x02) return 'AM';
-  if (m[0] === 0x05 || m[0] === 0x06) return 'FM';
-  return 'OTHER';
-}
-function mhzText(hz) {
-  let t = (hz / 1e6).toFixed(4);
-  if (t.endsWith('0')) t = t.slice(0, -1);   // 433.5000 → 433.500、7.0325 はそのまま
-  return t;
-}
-async function spotFromRig() {
-  if (!radio.connected) { log('無線機に接続していないので、周波数・モードは読めません'); return false; }
-  const hz = await radio.readFreq(), m = spotMode(await radio.readMode());
-  if (hz == null || !m) { log('無線機の周波数・モードが読めませんでした（スポットの欄はそのまま）'); return false; }
-  $('spotFreq').value = mhzText(hz); $('spotMode').value = m;
-  for (const k of ['spotFreq', 'spotMode']) save(k, $(k).value);
-  showSpot();
-  log(`スポットの周波数・モードを無線機から読みました: ${$('spotFreq').value} MHz ${m}`);
-  return true;
-}
-
 // やりとり: { t, dir: 'to'|'from', call, text, no, via, acked, rej, replied }
 const talk = [];
 const myCall = () => { const c = APRS.parseCall($('call').value); return c ? APRS.callText(c) : ''; };
@@ -568,6 +475,7 @@ function showTalk() {
       if (e.acked) marks.push(['✓届いた', '']);
       else if (e.rej) marks.push(['×断られた', 'ng']);
       if (e.via) marks.push([e.via, 'via']);
+      if (e.rep) marks.push([REP_MARK[e.rep], e.rep === 'ok' ? '' : 'ng']);
     } else {
       if (e.replied) marks.push(['↩ack', '']);
       if (e.igate) marks.push([`${e.igate} 経由`, 'via']);
@@ -599,8 +507,10 @@ async function sendMessage(to, text, viaAprs, viaDprs) {
     if (await sendOnce(pl.dprs, APRS.messageInfo(to, pl.text, no))) {
       got.push(pl.name);
       const same = sameAll && talk.find((e) => e.dir === 'to' && e.no === no && e.call === to);
-      if (same) { same.via += `・${pl.name}`; showTalk(); }
-      else talkAdd({ dir: 'to', call: to, text: pl.text, no, via: pl.name });
+      const e = same || talkAdd({ dir: 'to', call: to, text: pl.text, no, via: pl.name });
+      if (same) same.via += `・${pl.name}`;
+      if (pl.dprs && lastRep) e.rep = lastRep.mark;
+      showTalk();
     }
   }
   $('msgState').textContent = got.length ? `送信しました（${got.join('・')}）` : '送信できませんでした';
@@ -611,49 +521,75 @@ async function sendMessage(to, text, viaAprs, viaDprs) {
   return got;
 }
 
-// スポットの文の欄から Message に入れたか（そのまま送るときは、送る直前に周波数・モードを読み直す）
-let msgFromSpot = false;
-function fillMessage(to, text, fromSpot) {
-  $('msgTo').value = to; $('msgText').value = text;
-  save('msgTo', to);
-  msgFromSpot = !!fromSpot;
+function fillMessage(to, text) {
+  if (to) { $('msgTo').value = to; save('msgTo', to); }
+  $('msgText').value = text;
   updateButtons();
 }
 
+// 定型文の枠 5 つ（押すと Message に入る。「保存」で今の Message を覚える。2026-12-17 ユーザーの希望）
+// 初めの文は APRS2SOTA の書き方の見本（スポット 4 つと /spots 1 つ）。localStorage の tpl.0〜tpl.4
+const TPL_DEFAULT = [
+  '<callsign> <Ass/Ref> <Freq> <Mode> [comment]',
+  '<callsign> <Ass/Ref> <Freq> <Mode> [comment]',
+  '<callsign> <Ass/Ref> <Freq> <Mode> [comment]',
+  '<callsign> <Ass/Ref> <Freq> <Mode> [comment]',
+  '/spots(/number)(/name)(/ref)(/full)(/[band])(/[mode])(/by)',
+];
+const tplText = (i) => load(`tpl.${i}`, TPL_DEFAULT[i]);
+function showTpls() {
+  const box = $('tpls');
+  box.replaceChildren(...TPL_DEFAULT.map((d, i) => {
+    const row = document.createElement('div');
+    row.className = 'row tpl';
+    const use = document.createElement('button');
+    use.type = 'button'; use.className = 'tplUse'; use.textContent = tplText(i);
+    use.addEventListener('click', () => fillMessage('', tplText(i)));
+    const keep = document.createElement('button');
+    keep.type = 'button'; keep.textContent = '保存';
+    keep.addEventListener('click', () => {
+      const t = $('msgText').value.trim();
+      if (t) save(`tpl.${i}`, t); else forget(`tpl.${i}`);
+      showTpls();
+      log(t ? `定型文 ${i + 1} に覚えました: ${t}` : `定型文 ${i + 1} を初めの文に戻しました`);
+    });
+    row.append(use, keep);
+    return row;
+  }));
+}
+
 async function msgSend() {
-  if (msgRun || busy || summitRun || !radio.connected || !$('txOk').checked) return;
+  if (msgRun || busy || !radio.connected || !$('txOk').checked) return;
   const to = $('msgTo').value.trim().toUpperCase();
-  const viaAprs = $('msgAprs').checked, viaDprs = $('msgDprs').checked;
+  const viaDprs = isDprs(), viaAprs = !viaDprs;   // 送信設定の「方式」で送る（2026-12-17）
   if (!/^[A-Z0-9-]{1,9}$/.test(to)) { $('msgState').textContent = 'To にあて先を入れてください（9 文字まで）'; return; }
-  if (!viaAprs && !viaDprs) { $('msgState').textContent = 'APRS か D-PRS にチェックしてください'; return; }
-  if (!myCall()) { $('msgState').textContent = '3 にコールサインを入れてください'; return; }
+  if (!myCall()) { $('msgState').textContent = '基本設定にコールサインを入れてください'; return; }
   msgRun = true; updateButtons();
   try {
-    if (msgFromSpot && to === 'APRS2SOTA' && $('spotRig').checked) {
-      await spotFromRig();
-      const t = spotText();
-      if (t.err) { $('msgState').textContent = t.err; return; }
-      $('msgText').value = t.text;
-    }
     const text = $('msgText').value.trim();
     if (!text) { $('msgState').textContent = 'Message を入れてください'; return; }
     if (!/^[\x20-\x7E]+$/.test(text) || /[|~{]/.test(text)) { $('msgState').textContent = 'Message は半角の英数字・記号だけ（| ~ { は使えない）'; return; }
-    const got = await sendMessage(to, text, viaAprs, viaDprs);
-    if (got.length && msgFromSpot) $('spotLinkRow').hidden = false;
+    await sendMessage(to, text, viaAprs, viaDprs);
   } finally { msgRun = false; updateButtons(); }
 }
 
-// 登頂記録のスポット（1 回目のあとに 1 度だけ）
-async function sendSpot(viaAprs, viaDprs) {
-  if ($('spotRig').checked) await spotFromRig();
-  const t = spotText();
-  if (t.err) { log(`スポットは送信しませんでした: ${t.err}`); return false; }
-  $('sumState').textContent = 'SOTAwatch のスポットを送信中';
-  const got = await sendMessage('APRS2SOTA', t.text, viaAprs, viaDprs && radio.connected);
-  log(got.length ? `スポットを送信しました: ${t.text}（SOTAwatch に出るまで 1〜2 分）` : 'スポットは送信できませんでした');
-  $('spotLinkRow').hidden = !got.length;
-  return got.length > 0;
+// ---- 受信開始の前に、IC-705 を 144.660 MHz・FM（D なし）・FIL1・シンプレックスに切り替える（rxui.js が呼ぶ。2026-12-17） ----
+// FM-D や FIL2・3 では受けた APRS が読みにくい（2026-12-17 の録音で確かめた）
+async function rxBeforeStart() {
+  if (!radio.connected) { log('無線機に接続していないので、周波数・モードは切り替えずに受信します'); return; }
+  if (busy) { log('送信の準備中なので、周波数・モードは切り替えずに受信します'); return; }
+  log('受信のため、144.660 MHz・FM・FIL1 に切り替えます');
+  busy = true; updateButtons();
+  try {
+    const bad = [];
+    if (!await retry(() => radio.setDuplex(0x10))) bad.push('シフト');
+    if (!await retry(() => radio.setFreq(APRS_HZ))) bad.push('周波数');
+    if (!await retry(() => radio.setMode(FM, 0x00, 0x01))) bad.push('モード（FM・FIL1）');
+    log(bad.length ? `切り替えられなかったもの: ${bad.join('・')}（無線機を VFO にしてください）` : '144.660 MHz・FM・FIL1 に切り替えました');
+  } finally { busy = false; updateButtons(); }
+  await refreshFreq();
 }
+window.rxBeforeStart = rxBeforeStart;
 
 // ---- 6. 受信: 自分あてのメッセージ（rxui.js が呼ぶ） ----
 // ack・rej → 送ったものに印。ふつうのメッセージ → やりとりに出し、番号付きなら APRS で ack を返す。
@@ -696,23 +632,11 @@ async function sendAck(to, no, entry) {
   if (ok && entry) { entry.replied = true; showTalk(); }
 }
 
-// aprs.fi の自分のページ（コールサインは入れたものから、その場で作る）
-function showAprsLink(show) {
-  const call = $('call').value.trim().toUpperCase();
-  const okCall = /^[A-Z0-9]{3,7}(-([0-9]|1[0-5]))?$/.test(call);
-  $('sumLink').href = okCall ? `https://aprs.fi/#!call=a%2F${encodeURIComponent(call)}` : '#';
-  $('sumLinkRow').hidden = !(show && okCall);
-}
-
 function updateButtons() {
   const can = radio.connected && $('txOk').checked;
-  const idle = !busy && !summitRun && !msgRun;
+  const idle = !busy && !msgRun;
   $('nowBtn').disabled = !can || !idle;
-  $('sumBtn').disabled = summitRun ? false : (!can || busy || msgRun);
-  $('sumBtn').textContent = summitRun ? '中止' : '登頂記録を送信';
   $('msgSendBtn').disabled = !can || !idle;
-  $('spotReadBtn').disabled = !radio.connected || !idle;
-  $('sumTxOk').checked = $('txOk').checked;
   $('posBtn').disabled = busy;
   showState();
 }
@@ -767,17 +691,23 @@ function init() {
   preview();
 
   // 4. 送り方
-  REPEATERS.forEach(([call, place, mhz, shift, gw], i) => {
-    $('rep').appendChild(new Option(`${call}　${place}　${mhz.toFixed(2)} MHz（${shift}5）${gw ? '' : '　ゲートなし'}`, String(i)));
-  });
+  // 地域ごとにまとめて出す（地域の順は repeaters.js の並び）
+  const groups = new Map();
+  for (const r of REPEATERS) { if (!groups.has(r[7])) groups.set(r[7], []); groups.get(r[7]).push(r); }
+  for (const [area, list] of groups) {
+    const g = document.createElement('optgroup');
+    g.label = area;
+    for (const [call, place, mhz, shift, gw] of list) g.appendChild(new Option(`${call}　${place}　${mhz.toFixed(2)} MHz（${shift}5）${gw ? '' : '　ゲートなし'}`, call));
+    $('rep').appendChild(g);
+  }
   $('rep').appendChild(new Option('本体の今の設定のまま（DR モードで選んだ局）', ''));
+  { const v = load('rep', null);   // 前の版の番号なら、コールサインに直す
+    if (v !== null && /^\d+$/.test(v)) save('rep', OLD_REP_ORDER[Number(v)] || ''); }
   for (const k of ['kind', 'rep']) { $(k).value = load(k, $(k).value); }
   $('autoTune').checked = load('autoTune', '1') === '1';
   const showKind = () => { $('dprsBox').hidden = !isDprs(); preview(); };
   $('kind').addEventListener('change', () => { save('kind', $('kind').value); showKind(); });
   $('rep').addEventListener('change', () => save('rep', $('rep').value));
-  $('autoRep').checked = load('autoRep', '1') === '1';
-  $('autoRep').addEventListener('change', () => save('autoRep', $('autoRep').checked ? '1' : '0'));
   $('repAck').checked = load('repAck', '0') === '1';
   $('repAck').addEventListener('change', () => save('repAck', $('repAck').checked ? '1' : '0'));
   $('nearBtn').addEventListener('click', async () => {
@@ -802,49 +732,33 @@ function init() {
   showKind();
 
   // 5. 送信
-  $('waitClear').checked = load('waitClear', '1') === '1';
-  $('waitClear').addEventListener('change', () => save('waitClear', $('waitClear').checked ? '1' : '0'));
   $('txOk').addEventListener('change', () => {
-    if (!$('txOk').checked && summitRun) { summitStop = true; log('送信許可を外したので登頂記録をやめます'); }
     updateButtons();
   });
-  $('nowBtn').addEventListener('click', async () => { if (await sendOnce()) log('位置情報を 1 回送信しました'); });
-  // 登頂記録
-  for (const k of ['sumAprs', 'sumDprs']) { $(k).checked = load(k, '1') === '1'; $(k).addEventListener('change', () => save(k, $(k).checked ? '1' : '0')); }
-  $('sumCount').value = load('sumCount', '2');
-  $('sumCount').addEventListener('change', () => save('sumCount', $('sumCount').value));
-  $('sumTxOk').addEventListener('change', () => { $('txOk').checked = $('sumTxOk').checked; $('txOk').dispatchEvent(new Event('change')); });
-  $('sumBtn').addEventListener('click', summitRecord);
-  $('spotOn').checked = load('spotOn', '0') === '1';
-  $('spotOn').addEventListener('change', () => save('spotOn', $('spotOn').checked ? '1' : '0'));
+  $('nowBtn').addEventListener('click', async () => {
+    const dprs = isDprs();
+    if (!await sendOnce()) return;
+    log('位置情報を送信しました');
+    $('state').textContent = dprs && lastRep ? `送信しました・${REP_MARK[lastRep.mark]}` : '送信しました';
+  });
   // メッセージ（To・Message）とスポットの文
   $('msgTo').value = load('msgTo', 'APRS2SOTA');
-  $('msgTo').addEventListener('input', () => { save('msgTo', $('msgTo').value); msgFromSpot = false; });
-  $('msgText').addEventListener('input', () => { msgFromSpot = false; });
-  for (const k of ['msgAprs', 'msgDprs']) { $(k).checked = load(k, k === 'msgAprs' ? '1' : '0') === '1'; $(k).addEventListener('change', () => save(k, $(k).checked ? '1' : '0')); }
+  $('msgTo').addEventListener('input', () => save('msgTo', $('msgTo').value));
   const selfOpt = () => { const c = myCall(); $('msgToList').replaceChildren(new Option('', 'APRS2SOTA'), ...(c ? [new Option('', c)] : [])); };
   selfOpt();
   $('call').addEventListener('input', selfOpt);
-  $('msgTimeBtn').addEventListener('click', () => fillMessage('APRS2SOTA', '/time'));
+  showTpls();
   $('msgTestBtn').addEventListener('click', () => {
-    if (!myCall()) { $('msgState').textContent = '3 にコールサインを入れてください'; return; }
+    if (!myCall()) { $('msgState').textContent = '基本設定にコールサインを入れてください'; return; }
     fillMessage(myCall(), `TEST ${new Date().toISOString().slice(11, 16).replace(':', '')}z`);
   });
   $('msgSendBtn').addEventListener('click', msgSend);
-  for (const k of ['spotRef', 'spotFreq', 'spotMode', 'spotCmt']) {
-    $(k).value = load(k, $(k).value);
-    $(k).addEventListener('input', () => { save(k, $(k).value); showSpot(); });
-    $(k).addEventListener('change', () => { save(k, $(k).value); showSpot(); });
+
+  // 1〜3 の開け閉めを覚える（初めは開いている）
+  for (const d of document.querySelectorAll('details.sec')) {
+    d.open = load(`open.${d.id}`, '1') === '1';
+    d.addEventListener('toggle', () => save(`open.${d.id}`, d.open ? '1' : '0'));
   }
-  showSpot();
-  $('spotFillBtn').addEventListener('click', () => {
-    const t = spotText();
-    if (t.err) { $('msgState').textContent = t.err; return; }
-    fillMessage('APRS2SOTA', t.text, true);
-  });
-  $('spotRig').checked = load('spotRig', '1') === '1';
-  $('spotRig').addEventListener('change', () => save('spotRig', $('spotRig').checked ? '1' : '0'));
-  $('spotReadBtn').addEventListener('click', async () => { if (!busy && !summitRun && !msgRun) await spotFromRig(); });
 
   // ページを閉じるときに送信中なら受信に戻す
   window.addEventListener('pagehide', () => { if (txing) radio.pttOffNow(); });

@@ -4,19 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IC-705 APRS</title>
-<link rel="stylesheet" href="style.css?v=2026-12-17-6">
+<link rel="stylesheet" href="style.css?v=2026-12-17-13">
 </head>
 <body>
 <main class="wide">
   <h1>IC-705 APRS</h1>
-  <p class="note">版 2026-12-17-6（古い版が出たら再読み込みしてください）</p>
+  <p class="note">版 2026-12-17-13（古い版が出たら再読み込みしてください）</p>
   <p class="note">IC-705 と USB ケーブル 1 本で、位置情報とメッセージを APRS・D-PRS で送信し、受信したメッセージに ack を返します。
     <a href="index.html">音の試験ページ</a></p>
   <p class="note dbg"><b>デバッグ表示</b>（デモ・ログ・WAV 保存などを出しています）。<a href="beacon.html">ふだんのページへ</a></p>
   <div class="layout">
   <div class="colA">
-  <section>
-    <h2>1. 無線機</h2>
+  <details class="sec" id="sec1" open>
+    <summary><h2>無線機</h2></summary>
     <h3>接続</h3>
     <div class="row">
       <label for="via">接続方法</label>
@@ -45,26 +45,13 @@
       <button id="devBtn" type="button">出力先の一覧</button>
       <select id="devSel" aria-label="出力先"><option value="">既定の出力先</option></select>
     </div>
-    <div class="row">
-      <label for="vol">音量</label>
-      <input id="vol" type="range" min="1" max="100" value="50">
-      <span id="volVal">50%</span>
-    </div>
-    <p class="note">おすすめは IC-705 の USB MOD Level 8%・音量 50%・端末の音量（Android はメディアの音量）最大です。</p>
 
     <h3>入力（受信の音）</h3>
     <div class="row">
       <button id="rxListBtn" type="button">入力元の一覧</button>
       <select id="rxDev" aria-label="入力元"><option value="">既定の入力元</option></select>
     </div>
-    <div class="row">
-      <button id="rxStartBtn" type="button">受信開始</button>
-      <button id="rxStopBtn" type="button">受信停止</button>
-      <label for="rxLevel">入力レベル</label>
-      <meter id="rxLevel" min="0" max="1" value="0"></meter>
-      <span class="note" id="rxLevelText">　</span>
-    </div>
-    <p class="note">入力元は IC-705 の USB の音を選び、IC-705 は 144.660 MHz・FM（D なし）・FIL1 で待ち受けます。</p>
+    <p class="note">入力元は IC-705 の USB の音を選びます。</p>
     <div class="dbg">
       <div class="row">
         <label class="check"><input id="rxMon" type="checkbox"> モニター（受信の音をこの端末で鳴らす）</label>
@@ -72,30 +59,39 @@
       </div>
       <p class="note">Android では IC-705 の接続中はモニターが鳴りません。</p>
     </div>
-  </section>
+  </details>
   </div>
 
   <aside class="side">
   <p class="lastlog" id="lastLog">　</p>
-  <section id="summit">
-    <h2>登頂記録</h2>
-    <p class="note">位置情報を APRS・D-PRS で続けて送信し、送信のたびに元の周波数・モードに戻します。</p>
-    <div class="row">
-      <label class="check"><input id="sumAprs" type="checkbox" checked> APRS</label>
-      <label class="check"><input id="sumDprs" type="checkbox" checked> D-PRS</label>
-      <label for="sumCount">回数</label>
-      <select id="sumCount"><option value="1">1 回</option><option value="2" selected>2 回</option><option value="3">3 回</option></select>
-      <span class="note">（2 回以上は 1 分おき）</span>
+  <details class="sec" id="sec3" open>
+    <summary><h2>位置情報</h2></summary>
+    <div class="grid">
+      <label for="src">取得元</label>
+      <select id="src">
+        <option value="radio">無線機の GPS（IC-705）</option>
+        <option value="device">この端末の GPS</option>
+        <option value="fixed">下の緯度・経度</option>
+      </select>
+      <label for="lat">緯度</label>
+      <input id="lat" type="text" inputmode="decimal" placeholder="例 35.6812">
+      <label for="lon">経度</label>
+      <input id="lon" type="text" inputmode="decimal" placeholder="例 139.7671">
+      <span></span>
+      <div>
+        <div class="row"><button id="posBtn" type="button">位置情報を読む</button><span id="posNote" class="note"></span></div>
+        <label class="check"><input id="keepPos" type="checkbox"> この位置情報を保存（この端末のブラウザーだけ）</label>
+      </div>
     </div>
-    <label class="check"><input id="spotOn" type="checkbox"> SOTAwatch にスポットも送信（1 回目のあとに 1 度）</label>
-    <label class="check"><input id="sumTxOk" type="checkbox"> 送信許可</label>
-    <div class="row"><button id="sumBtn" type="button" class="tx big" disabled>登頂記録を送信</button></div>
-    <div class="row"><span class="freq" id="sumState">　</span></div>
-    <p class="note" id="sumLinkRow" hidden><a id="sumLink" href="#" target="_blank" rel="noopener">aprs.fi で見る</a>（載るまで 1〜2 分）</p>
-  </section>
+    <div class="row">
+      <button id="nowBtn" type="button" class="tx" disabled>送信</button>
+      <span class="freq" id="state">　</span>
+    </div>
+    <pre id="pkt" class="pkt dbg">（コールサインと位置情報がそろうと、送信する文が出ます）</pre>
+  </details>
 
-  <section id="msgBox">
-    <h2>メッセージ送信</h2>
+  <details class="sec" id="msgBox" open>
+    <summary><h2>メッセージ送信</h2></summary>
     <div class="grid">
       <label for="msgTo">To</label>
       <input id="msgTo" type="text" list="msgToList" placeholder="APRS2SOTA" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="9">
@@ -104,52 +100,27 @@
     </div>
     <datalist id="msgToList"><option value="APRS2SOTA"></option></datalist>
     <div class="row">
-      <button id="msgTimeBtn" type="button">/time を入れる</button>
-      <button id="msgTestBtn" type="button" class="dbg">自分あての試しを入れる</button>
-    </div>
-    <div class="row">
-      <label class="check"><input id="msgAprs" type="checkbox" checked> APRS</label>
-      <label class="check"><input id="msgDprs" type="checkbox"> D-PRS</label>
       <button id="msgSendBtn" type="button" class="tx" disabled>送信</button>
       <span class="note" id="msgState">　</span>
     </div>
-    <p class="note">/time は APRS2SOTA に時刻を聞く命令で、D-PRS では ?time で送信します。</p>
     <p class="note" id="testLinkRow" hidden><a id="testLink" href="#" target="_blank" rel="noopener">aprs.fi のメッセージ</a>（着くまで 1〜2 分）</p>
-    <p class="note" id="spotLinkRow" hidden><a href="https://sotawatch.sota.org.uk/" target="_blank" rel="noopener">SOTAwatch を見る</a></p>
-  </section>
+    <h3>定型文</h3>
+    <div id="tpls" class="tpls"></div>
+    <p class="note">押すと Message に入り、「保存」で今の Message をその枠に覚えます（Message が空なら初めの文に戻します）。</p>
+    <div class="row dbg"><button id="msgTestBtn" type="button">自分あての試しを入れる</button></div>
+  </details>
 
   <section>
     <h2>やりとり</h2>
-    <div id="talk" class="talk"><p class="note">まだありません（受信するには 1 の「受信開始」）</p></div>
+    <div id="talk" class="talk"><p class="note">まだありません（受信するには「受信開始」）</p></div>
     <p class="note">✓届いた = 相手から ack を受信、↩ack = こちらから ack を送信。</p>
   </section>
 
-  <section>
-    <h2>スポットの文（SOTAwatch）</h2>
-    <div class="row">
-      <label for="spotRef">山の番号</label>
-      <input id="spotRef" type="text" size="11" maxlength="11" placeholder="JA/WK-001" spellcheck="false" autocapitalize="characters">
-      <label for="spotFreq">周波数 MHz</label>
-      <input id="spotFreq" type="text" inputmode="decimal" size="9" maxlength="10" placeholder="433.500" spellcheck="false">
-      <label for="spotMode">モード</label>
-      <select id="spotMode"><option>CW</option><option>SSB</option><option selected>FM</option><option>AM</option><option>DV</option><option>DATA</option><option>OTHER</option></select>
-    </div>
-    <div class="row">
-      <label class="check"><input id="spotRig" type="checkbox" checked> 送信の直前に周波数・モードを無線機から読む</label>
-      <button id="spotReadBtn" type="button" disabled>今の周波数・モードを読む</button>
-    </div>
-    <div class="row">
-      <label for="spotCmt">コメント</label>
-      <input id="spotCmt" type="text" maxlength="30" placeholder="半角（なくてもよい）" spellcheck="false">
-    </div>
-    <div class="row"><code id="spotPrev"></code><button id="spotFillBtn" type="button">Message に入れる</button></div>
-    <p class="note">APRS2SOTA に登録したコールサインでだけ出て、コメントに TEST と入れると試しの印が付きます。</p>
-  </section>
   </aside>
 
   <div class="colC">
-  <section>
-    <h2>2. 基本設定</h2>
+  <details class="sec" id="sec2" open>
+    <summary><h2>基本設定</h2></summary>
     <div class="grid">
       <label for="call">コールサイン</label>
       <input id="call" type="text" placeholder="例 JA1ABC-7" autocomplete="off" autocapitalize="characters" spellcheck="false">
@@ -173,33 +144,18 @@
       <label for="txd">TXDELAY</label>
       <div class="row"><select id="txd"><option>200</option><option selected>300</option><option>500</option><option>800</option></select> ms</div>
     </div>
-  </section>
+  </details>
+
 
   <section>
-    <h2>3. 位置情報</h2>
-    <div class="grid">
-      <label for="src">取得元</label>
-      <select id="src">
-        <option value="radio">無線機の GPS（IC-705）</option>
-        <option value="device">この端末の GPS</option>
-        <option value="fixed">下の緯度・経度</option>
-      </select>
-      <label for="lat">緯度</label>
-      <input id="lat" type="text" inputmode="decimal" placeholder="例 35.6812">
-      <label for="lon">経度</label>
-      <input id="lon" type="text" inputmode="decimal" placeholder="例 139.7671">
-      <span></span>
-      <div>
-        <div class="row"><button id="posBtn" type="button">位置情報を読む</button><span id="posNote" class="note"></span></div>
-        <label class="check"><input id="keepPos" type="checkbox"> この位置情報を保存（この端末のブラウザーだけ）</label>
-      </div>
-    </div>
-    <pre id="pkt" class="pkt dbg">（コールサインと位置情報がそろうと、送信する文が出ます）</pre>
-  </section>
-
-  <section>
-    <h2>4. 送信設定・受信設定</h2>
+    <h2>送信設定・受信設定</h2>
     <h3>送信設定</h3>
+    <div class="row">
+      <label for="vol">音量</label>
+      <input id="vol" type="range" min="1" max="100" value="50">
+      <span id="volVal">50%</span>
+    </div>
+    <p class="note">おすすめは IC-705 の USB MOD Level 8%・音量 50%・端末の音量（Android はメディアの音量）最大です。</p>
     <div class="grid">
       <label for="kind">方式</label>
       <select id="kind">
@@ -214,24 +170,26 @@
         <select id="rep"></select>
         <span></span>
         <div>
-          <label class="check"><input id="autoRep" type="checkbox" checked> 送信のたびに、位置情報から近いレピーター（ゲートウェイあり）を選ぶ</label>
           <div class="row"><button id="nearBtn" type="button">近いレピーターを探す</button></div>
-          <label class="check dbg"><input id="repAck" type="checkbox"> 送信後にレピーターの返事を読む（実験）</label>
-          <p class="note" id="repNear">レピーターの位置は市区町村のおおよその位置です。</p>
+          <label class="check dbg"><input id="repAck" type="checkbox"> 送信後にレピーターの返事をくわしく読む（実験。動作ログに 16 進で出す）</label>
+          <p class="note" id="repNear">送信のあと、レピーターの応答を読んで「レピーター応答あり／なし」を出します（元に戻すのが約 2 秒遅れます）。</p>
         </div>
         <label>DV データ</label>
         <div class="row"><button id="dvBtn" type="button">COM に接続</button><span id="dvNote" class="note">IC-705 の「Serial Port B」（今は COM17）を選びます</span></div>
       </div>
       <p class="note">IC-705 は「USB(B)端子機能」を DVデータ、GPS TX Mode を OFF にします。</p>
     </div>
-    <label class="check"><input id="waitClear" type="checkbox" checked> ほかの局が送信中なら、空くまで待つ（最大 15 秒）</label>
     <label class="check"><input id="txOk" type="checkbox"> 送信許可（周波数・出力・アンテナを確かめた）</label>
-    <div class="row">
-      <button id="nowBtn" type="button" class="tx" disabled>位置情報を 1 回送信</button>
-      <span class="freq" id="state">　</span>
-    </div>
 
     <h3>受信設定</h3>
+    <p class="note">「受信開始」を押すと、IC-705 を 144.660 MHz・FM（D なし）・FIL1 に切り替えて待ち受けます。</p>
+    <div class="row">
+      <button id="rxStartBtn" type="button">受信開始</button>
+      <button id="rxStopBtn" type="button">受信停止</button>
+      <label for="rxLevel">入力レベル</label>
+      <meter id="rxLevel" min="0" max="1" value="0"></meter>
+      <span class="note" id="rxLevelText">　</span>
+    </div>
     <label class="check"><input id="rxAck" type="checkbox" checked> 自分あてのメッセージに ack を返す（送信許可のときだけ）</label>
     <div class="row dbg">
       <button id="rxDemoBtn" type="button">デモの音で受信</button>
@@ -258,10 +216,11 @@
   </div>
   </div>
 </main>
-<script src="aprs.js?v=2026-12-17-6"></script>
-<script src="radio.js?v=2026-12-17-6"></script>
-<script src="beacon.js?v=2026-12-17-6"></script>
-<script src="rx.js?v=2026-12-17-6"></script>
-<script src="rxui.js?v=2026-12-17-6"></script>
+<script src="aprs.js?v=2026-12-17-13"></script>
+<script src="radio.js?v=2026-12-17-13"></script>
+<script src="repeaters.js?v=2026-12-17-13"></script>
+<script src="beacon.js?v=2026-12-17-13"></script>
+<script src="rx.js?v=2026-12-17-13"></script>
+<script src="rxui.js?v=2026-12-17-13"></script>
 </body>
 </html>
