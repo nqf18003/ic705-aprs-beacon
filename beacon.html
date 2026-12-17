@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IC-705 APRS ビーコン</title>
-<link rel="stylesheet" href="style.css?v=2026-12-16-6">
+<link rel="stylesheet" href="style.css?v=2026-12-17-1">
 </head>
 <body>
 <main>
   <h1>IC-705 APRS ビーコン</h1>
-  <p class="note">版 2026-12-16-6（古い版が出たら再読み込みしてください）</p>
+  <p class="note">版 2026-12-17-1（古い版が出たら再読み込みしてください）</p>
   <p class="note">決まった間隔で、自分の位置を APRS（144.660 MHz・1200 bps）で送ります。音は USB ケーブルで無線機へ、送信の切り替えは USB の CI-V で行います。
     <a href="index.html">音の試験ページ</a></p>
 
@@ -59,13 +59,18 @@
         <select id="spotMode"><option>CW</option><option>SSB</option><option selected>FM</option><option>AM</option><option>DV</option><option>DATA</option><option>OTHER</option></select>
       </div>
       <div class="row">
+        <label class="check"><input id="spotRig" type="checkbox" checked> 送る前に、周波数・モードを無線機から読む</label>
+        <button id="spotReadBtn" type="button" disabled>今の周波数・モードを入れる</button>
+      </div>
+      <div class="row">
         <label for="spotCmt">コメント</label>
         <input id="spotCmt" type="text" maxlength="30" placeholder="半角（なくてもよい）" spellcheck="false">
         <button id="spotBtn" type="button" disabled>スポットだけ送る</button>
       </div>
       <div class="row"><code id="spotPrev"></code></div>
       <p class="note">送ったコールサインが APRS2SOTA に登録されていないとスポットは出ません。返事（受け取りの知らせ）はこのページでは受けられないので、SOTAwatch で確かめてください。
-        周波数・モードを変えたら「スポットだけ送る」で出し直せます（上でチェックした APRS・D-PRS で送ります）。</p>
+        周波数・モードを変えたら「スポットだけ送る」で出し直せます（上でチェックした APRS・D-PRS で送ります）。
+        「無線機から読む」は、送る直前の本体の周波数・モードを入れます。運用している周波数にしたまま押してください（レピーターを聞いているときは、その周波数になります）。</p>
       <div class="row"><button id="testMsgBtn" type="button" disabled>自分あてに試しのメッセージ</button>
         <button id="timeBtn" type="button" disabled>APRS2SOTA に /time</button></div>
       <p class="note">スポットを出さずに、メッセージが APRS-IS まで届くかを試します（D-PRS はレピーターのゲートウェイがメッセージを通すかどうか）。
@@ -124,8 +129,8 @@
       </div>
       <label for="sym">記号</label>
       <select id="sym">
+        <option value="/[" selected>人（歩き）</option>
         <option value="/;">キャンプ・移動運用</option>
-        <option value="/[">人（歩き）</option>
         <option value="/>">車</option>
         <option value="/-">家</option>
         <option value="/b">自転車</option>
@@ -157,6 +162,7 @@
         <div>
           <label class="check"><input id="autoRep" type="checkbox" checked> 送るたびに、位置から近いレピーター（ゲートウェイのある局）を自動で選ぶ</label>
           <div class="row"><button id="nearBtn" type="button">今の位置で近い局を探す</button></div>
+          <label class="check"><input id="repAck" type="checkbox"> 送ったあと、レピーターの返事を読む（実験。記録に出す。戻すのが約 4 秒遅れる）</label>
           <p class="note" id="repNear">局の位置は市区町村（生駒山は山）のおおよその位置です。近くても山の陰では届かないことがあります。</p>
         </div>
         <label>DV データ</label>
@@ -204,8 +210,8 @@
     <pre id="log" class="log"></pre>
   </section>
 </main>
-<script src="aprs.js?v=2026-12-16-6"></script>
-<script src="radio.js?v=2026-12-16-6"></script>
-<script src="beacon.js?v=2026-12-16-6"></script>
+<script src="aprs.js?v=2026-12-17-1"></script>
+<script src="radio.js?v=2026-12-17-1"></script>
+<script src="beacon.js?v=2026-12-17-1"></script>
 </body>
 </html>

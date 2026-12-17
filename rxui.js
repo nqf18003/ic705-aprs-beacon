@@ -1,0 +1,180 @@
+// 音の試験ページの「5. 受信の試験（実験）」: 入り口（IC-705 の USB の音）を聞いて rx.js で解読し、表に出す。電波は出さない。
+// app.js の $・log・load・save を使う（先に読む）。
+'use strict';
+
+const rx = { ctx: null, stream: null, node: null, demod: null, seen: new Map(), count: 0, meter: null, demo: false,
+  mon: null, rec: null, recPos: 0, recFull: false };
+const REC_SEC = 30;   // いつも直前の 30 秒を覚えておき、「保存」で WAV にする
+
+async function rxListInputs() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) { log('この端末は音の入り口の一覧を読めません'); return; }
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+    s.getTracks().forEach((tr) => tr.stop());
+  } catch (e) { log(`マイクの許可がないので、名前が出ないことがあります（${e.name}）`); }
+  const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
+  const sel = $('rxDev');
+  const keep = load('rxDev', '');
+  sel.replaceChildren(new Option('いつもの入り口', ''));
+  for (const d of devs) {
+    if (!d.deviceId || d.deviceId === 'default') continue;
+    sel.appendChild(new Option(d.label || `（名前なし ${d.deviceId.slice(0, 6)}）`, d.deviceId));
+  }
+  sel.value = devs.some((d) => d.deviceId === keep) ? keep : '';
+  log(`音の入り口 ${devs.length} 個`);
+  // モニターの出し先（パソコンのスピーカーを選ぶ。IC-705 をつなぐと「いつもの出し先」が IC-705 になることがある）
+  const outs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audiooutput');
+  const os = $('rxOut');
+  const keepOut = load('rxOut', '');
+  os.replaceChildren(new Option('いつもの出し先', ''));
+  for (const d of outs) {
+    if (!d.deviceId || d.deviceId === 'default') continue;
+    os.appendChild(new Option(d.label || `（名前なし ${d.deviceId.slice(0, 6)}）`, d.deviceId));
+  }
+  os.value = outs.some((d) => d.deviceId === keepOut) ? keepOut : '';
+  if (devs.some((d) => /usb audio codec/i.test(d.label))) log('「USB Audio CODEC」が無線機の受信の音です（無線機が 2 台なら、番号の付いていないほうが IC-705 のことが多い）');
+}
+
+function rxShow(p, mine) {
+  const d = new Date();
+  // デモの音から出たものには「（デモ）」と付ける（本物の電波と見間違えないように。2026-12-16）
+  const t = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}${rx.demo ? '（デモ）' : ''}`;
+  const all = $('rxAll');
+  all.textContent = `${t} ${p.text}\n` + all.textContent.slice(0, 20000);
+  if (mine) $('rxMine').textContent = `${t} ${mine}\n` + $('rxMine').textContent;
+}
+
+// 解読できたフレーム 1 つ
+function rxFrame(bytes) {
+  const p = RX.parseFrame(bytes);
+  if (!p) return;
+  // デジピーターの中継で同じものが何度も来るので、送り主と中身が同じなら 30 秒は 1 回だけ
+  const key = `${p.src}|${p.info}`;
+  const now = Date.now();
+  for (const [k, at] of rx.seen) if (now - at > 30000) rx.seen.delete(k);
+  if (rx.seen.has(key)) return;
+  rx.seen.set(key, now);
+  rx.count++;
+  $('rxCount').textContent = String(rx.count);
+  const me = APRS.parseCall($('call').value);
+  const m = RX.parseMessage(p.info);
+  let mine = null;
+  if (m && me && m.to.toUpperCase() === APRS.callText(me)) {
+    mine = m.ack ? `${p.src} から受け取りの知らせ（ack${m.ack}）`
+      : m.rej ? `${p.src} から断りの知らせ（rej${m.rej}）`
+        : `${p.src} から: ${m.body}${m.msgNo ? `（番号 ${m.msgNo}）` : ''}`;
+    log(`${rx.demo ? '（デモ）' : ''}自分あてのメッセージ: ${mine}`);
+  }
+  rxShow(p, mine);
+}
+
+async function rxStart() {
+  if (rx.ctx) return;
+  try {
+    const devId = $('rxDev').value;
+    // 音の加工（エコー消し・雑音消し・自動の大きさ）は APRS の音を壊すので切る
+    rx.stream = await navigator.mediaDevices.getUserMedia({ audio: {
+      deviceId: devId ? { exact: devId } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
+    rx.ctx = new AudioContext();
+    const srcNode = rx.ctx.createMediaStreamSource(rx.stream);
+    rx.node = rx.ctx.createScriptProcessor(4096, 1, 1);
+    rx.demod = new RX.AfskDemod(rx.ctx.sampleRate, rxFrame);
+    rx.rec = new Float32Array(Math.round(rx.ctx.sampleRate * REC_SEC)); rx.recPos = 0; rx.recFull = false;
+    rx.node.onaudioprocess = (ev) => {
+      const x = ev.inputBuffer.getChannelData(0);
+      rx.demod.push(x);
+      // 直前の 30 秒を輪にして覚える
+      for (let i = 0; i < x.length; i++) { rx.rec[rx.recPos++] = x[i]; if (rx.recPos >= rx.rec.length) { rx.recPos = 0; rx.recFull = true; } }
+    };
+    const mute = rx.ctx.createGain();
+    mute.gain.value = 0;   // 聞いた音は鳴らさない（つながないと動かないブラウザーがあるので 0 でつなぐ）
+    srcNode.connect(rx.node); rx.node.connect(mute); mute.connect(rx.ctx.destination);
+    // モニター: 入ってきた音をそのまま鳴らす（チェックのときだけ大きさ 1）
+    rx.mon = rx.ctx.createGain();
+    rx.mon.gain.value = $('rxMon').checked ? 1 : 0;
+    srcNode.connect(rx.mon); rx.mon.connect(rx.ctx.destination);
+    await rxSetOut();
+    rx.meter = setInterval(() => {
+      const v = Math.sqrt(rx.demod ? rx.demod.level : 0);
+      $('rxLevel').value = Math.min(1, v * 3);
+      $('rxLevelText').textContent = v > 0.0001 ? `${(20 * Math.log10(v)).toFixed(0)} dB` : '音なし';
+    }, 200);
+    const label = rx.stream.getAudioTracks()[0]?.label || '';
+    log(`受信を始めました（${label || 'いつもの入り口'}・${rx.ctx.sampleRate} Hz）`);
+    $('rxStartBtn').disabled = true; $('rxStopBtn').disabled = false;
+  } catch (e) {
+    log(`受信を始められませんでした（${e.name || ''} ${e.message}）`);
+    await rxStop(true);
+  }
+}
+
+async function rxSetOut() {
+  const id = $('rxOut').value;
+  if (!rx.ctx || !rx.ctx.setSinkId) { if (id) log('この端末はモニターの出し先を選べません（いつもの出し先で鳴らします）'); return; }
+  try { await rx.ctx.setSinkId(id || ''); } catch (e) { log(`モニターの出し先を選べませんでした（${e.name}）`); }
+}
+
+// 直前の 30 秒を WAV で保存する（ダウンロードのフォルダーへ）
+function rxSave() {
+  if (!rx.rec || !rx.ctx) { log('「聞く」を押してから保存してください'); return; }
+  const n = rx.recFull ? rx.rec.length : rx.recPos;
+  if (n < 100) { log('まだ音がありません'); return; }
+  const out = new Float32Array(n);
+  if (rx.recFull) { out.set(rx.rec.subarray(rx.recPos)); out.set(rx.rec.subarray(0, rx.recPos), rx.rec.length - rx.recPos); }
+  else out.set(rx.rec.subarray(0, n));
+  const d = new Date();
+  const two = (v) => String(v).padStart(2, '0');
+  const name = `aprs-rx-${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}.wav`;
+  const url = URL.createObjectURL(new Blob([APRS.toWav(out, rx.ctx.sampleRate)], { type: 'audio/wav' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  log(`直前の ${(n / rx.ctx.sampleRate).toFixed(0)} 秒を保存しました: ${name}（ダウンロードのフォルダー）`);
+}
+
+async function rxStop(quiet) {
+  if (rx.meter) { clearInterval(rx.meter); rx.meter = null; }
+  if (rx.node) { rx.node.onaudioprocess = null; try { rx.node.disconnect(); } catch (e) { /* 無視 */ } rx.node = null; }
+  if (rx.stream) { rx.stream.getTracks().forEach((tr) => tr.stop()); rx.stream = null; }
+  if (rx.ctx) { try { await rx.ctx.close(); } catch (e) { /* 無視 */ } rx.ctx = null; }
+  rx.demod = null; rx.mon = null;
+  $('rxStartBtn').disabled = false; $('rxStopBtn').disabled = true;
+  $('rxLevel').value = 0; $('rxLevelText').textContent = '　';
+  if (!quiet) log('受信を止めました');
+}
+
+// デモ: 作った音（位置 1 つと自分あてのメッセージ 1 つ）に雑音をのせて解読する。入り口も電波も使わない
+function rxDemo() {
+  const me = APRS.parseCall($('call').value) || APRS.parseCall('JA1ABC-7');
+  const rate = 48000;
+  const frames = [
+    APRS.buildFrame(APRS.parseCall('JA3XYZ-9'), [APRS.parseCall('WIDE1-1')], APRS.positionInfo(34.69, 135.5, '/>', 'demo')),
+    APRS.buildFrame(APRS.parseCall('APRS2S'), [], APRS.messageInfo(APRS.callText(me), `${new Date().toUTCString().slice(5, 22)} UTC`, '1')),
+  ];
+  const d = new RX.AfskDemod(rate, rxFrame);
+  rx.demo = true;
+  try {
+  for (const f of frames) {
+    const s = APRS.bitsToAfsk(APRS.frameToBits(f, 30, 3), rate);
+    const all = new Float32Array(s.length + rate / 5);
+    all.set(s, rate / 10);
+    for (let i = 0; i < all.length; i++) all[i] = all[i] * 0.4 + (Math.random() * 2 - 1) * 0.08;
+    d.push(all);
+  }
+  } finally { rx.demo = false; }
+  log(`（デモ）2 つの文を音にして解読しました（自分あて = ${APRS.callText(me)}）`);
+}
+
+function rxInit() {
+  $('rxListBtn').addEventListener('click', rxListInputs);
+  $('rxDev').addEventListener('change', () => save('rxDev', $('rxDev').value));
+  $('rxStartBtn').addEventListener('click', rxStart);
+  $('rxStopBtn').addEventListener('click', () => rxStop(false));
+  $('rxDemoBtn').addEventListener('click', rxDemo);
+  $('rxSaveBtn').addEventListener('click', rxSave);
+  $('rxMon').addEventListener('change', () => { if (rx.mon) rx.mon.gain.value = $('rxMon').checked ? 1 : 0; });
+  $('rxOut').addEventListener('change', () => { save('rxOut', $('rxOut').value); rxSetOut(); });
+  $('rxStopBtn').disabled = true;
+  window.addEventListener('pagehide', () => rxStop(true));
+}
+rxInit();

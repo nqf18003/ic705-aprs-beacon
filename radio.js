@@ -215,6 +215,7 @@ const Radio = (() => {
         const s = this.rxBuf.lastIndexOf(0xFE, this.rxBuf.length - 2);
         const frame = s >= 1 && this.rxBuf[s - 1] === 0xFE ? this.rxBuf.slice(s - 1) : null;
         this.rxBuf = [];
+        if (frame && this.tap) this.tap(frame);   // 実験: 来たものをすべて見る（レピーターの返事を調べるため）
         // 自分あて（E0）の返事だけを見る。自分の送ったもののこだまと、本体から来る知らせ（00 あて。送信のたびに
         // 送信の周波数も来るので、今の周波数と取り違える。2026-12-15）は見ない
         if (!frame || frame.length < 6 || frame[2] !== CTRL) continue;
@@ -399,6 +400,13 @@ const Radio = (() => {
         this.reply([0x23, 0x00, ...data]);
       } else if (c[0] === 0x15 && c[1] === 0x01) this.reply([0x15, 0x01, Date.now() < this.busyUntil ? 0x01 : 0x00]);
       else if (c[0] === 0x1C && c[1] === 0x00) { this.tx = c[2] === 0x01; this.reply([0xFB]); }
+      else if (c[0] === 0x20 && c.length === 3 && c[2] === 0x02) {
+        // 受けた DV の情報（IC-705 CI-V リファレンスの並び。中身はそれらしいもの）
+        const a = (s) => [...s].map((x) => x.charCodeAt(0));
+        const data = c[1] === 0x00 ? [0x08, 0x03, ...a('JP3YIN B'), ...a('    '), ...a('JA1ABC  '), ...a('JP3YIN G'), ...a('JP3YIN B')]
+          : c[1] === 0x01 ? [...a('DEMO REPLY          '), ...a('JP3YIN B'), ...a('    ')] : [0x20];
+        this.reply([0x20, c[1], 0x02, ...data]);
+      }
       else this.reply([0xFA]);
     }
   }

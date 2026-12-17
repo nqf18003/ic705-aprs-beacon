@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IC-705 APRS 音の試験</title>
-<link rel="stylesheet" href="style.css?v=2026-12-16-6">
+<link rel="stylesheet" href="style.css?v=2026-12-17-1">
 </head>
 <body>
 <main>
   <h1>IC-705 APRS 音の試験</h1>
-  <p class="note">版 2026-12-16-6（古い版が出たら再読み込みしてください）</p>
+  <p class="note">版 2026-12-17-1（古い版が出たら再読み込みしてください）</p>
   <p class="note"><a href="beacon.html">ビーコンのページへ</a>（決まった間隔で自動で送る）</p>
   <p class="note">APRS（1200 bps）の音をこの端末で作って、USB ケーブルで IC-705 に入るかを試すページです。
     音を出すだけなら電波は出ません。送信は下の「4. 送信して試す」でだけ行います。</p>
@@ -119,11 +119,48 @@
   </details>
 
   <section>
+    <h2>5. 受信の試験（実験）</h2>
+    <p class="note">IC-705 の受信の音（USB）を聞いて、APRS を解読します。<b>電波は出しません。</b>
+      IC-705 は 144.660 MHz・FM（FM-D でも）にしておきます。入り口はパソコンなら「マイク (USB Audio CODEC)」です。
+      自分あて（3 のコールサイン、SSID まで同じ）のメッセージは上の欄に出ます。</p>
+    <div class="row">
+      <button id="rxListBtn" type="button">入り口の一覧を読む</button>
+      <select id="rxDev"><option value="">いつもの入り口</option></select>
+    </div>
+    <div class="row">
+      <button id="rxStartBtn" type="button">聞く</button>
+      <button id="rxStopBtn" type="button">止める</button>
+      <button id="rxDemoBtn" type="button">デモの音で試す</button>
+    </div>
+    <div class="row">
+      <label class="check"><input id="rxMon" type="checkbox"> 受けている音をこの端末で鳴らす（モニター）</label>
+      <select id="rxOut"><option value="">いつもの出し先</option></select>
+    </div>
+    <div class="row">
+      <button id="rxSaveBtn" type="button">直前の 30 秒を保存（WAV）</button>
+      <span class="note">ピロピロが鳴って読めなかったら、すぐ押します。ファイルはダウンロードのフォルダーに入ります。</span>
+    </div>
+    <div class="row">
+      <label for="rxLevel">音の大きさ</label>
+      <meter id="rxLevel" min="0" max="1" value="0"></meter>
+      <span class="note" id="rxLevelText">　</span>
+      <span class="note">解読した数 <span id="rxCount">0</span></span>
+    </div>
+    <p class="note">音が小さすぎる・大きすぎるときは、IC-705 の「USB AF 出力レベル」（コネクター → USB AF/IF 出力）で合わせます。スケルチは開けたままでも閉じていても動きます。</p>
+    <h3>自分あてのメッセージ</h3>
+    <pre id="rxMine" class="log"></pre>
+    <h3>受けたもの（新しいものが上）</h3>
+    <pre id="rxAll" class="log"></pre>
+  </section>
+
+  <section>
     <h2>記録</h2>
     <pre id="log" class="log"></pre>
   </section>
 </main>
-<script src="aprs.js?v=2026-12-16-6"></script>
-<script src="app.js?v=2026-12-16-6"></script>
+<script src="aprs.js?v=2026-12-17-1"></script>
+<script src="rx.js?v=2026-12-17-1"></script>
+<script src="app.js?v=2026-12-17-1"></script>
+<script src="rxui.js?v=2026-12-17-1"></script>
 </body>
 </html>
