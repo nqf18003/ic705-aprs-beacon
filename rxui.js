@@ -20,7 +20,9 @@ async function rxListInputs() {
     if (!d.deviceId || d.deviceId === 'default') continue;
     sel.appendChild(new Option(d.label || `（名前なし ${d.deviceId.slice(0, 6)}）`, d.deviceId));
   }
-  sel.value = devs.some((d) => d.deviceId === keep) ? keep : '';
+  const usb = devs.find((d) => d.deviceId && d.deviceId !== 'default' && /usb/i.test(d.label) && !/^2-/.test(d.label.replace(/^[^(]*\(/, '')));
+  sel.value = devs.some((d) => d.deviceId === keep) ? keep : usb ? usb.deviceId : '';
+  if (!keep && usb) { save('rxDev', usb.deviceId); log(`入り口に「${usb.label}」を選びました（ちがえば選び直してください）`); }
   log(`音の入り口 ${devs.length} 個`);
   // モニターの出し先（パソコンのスピーカーを選ぶ。IC-705 をつなぐと「いつもの出し先」が IC-705 になることがある）
   const outs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audiooutput');
@@ -41,7 +43,7 @@ function rxShow(p, mine) {
   const t = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}${rx.demo ? '（デモ）' : ''}`;
   const all = $('rxAll');
   all.textContent = `${t} ${p.text}\n` + all.textContent.slice(0, 20000);
-  if (mine) $('rxMine').textContent = `${t} ${mine}\n` + $('rxMine').textContent;
+  if (mine && $('rxMine')) $('rxMine').textContent = `${t} ${mine}\n` + $('rxMine').textContent;
 }
 
 // 解読できたフレーム 1 つ
@@ -70,23 +72,17 @@ function rxFrame(bytes) {
     log(`${rx.demo ? '（デモ）' : ''}自分あてのメッセージ: ${mine}`);
   }
   rxShow(p, mine);
-  // 番号付きのメッセージなら、ページに ack の係があれば知らせる（ビーコンのページだけ。音の試験のページは返さない）
-  if (mine && !m.ack && !m.rej && m.msgNo && typeof window.rxOnMessage === 'function') {
-    window.rxOnMessage({ from, msgNo: m.msgNo, body: m.body, demo: rx.demo });
+  // 自分あてなら、ページに係があれば知らせる（APRS のページ: やりとりに出し、ack を返す。音の試験ページには係がないので返さない）
+  if (mine && typeof window.rxOnMine === 'function') {
+    window.rxOnMine({ from, body: m.body, msgNo: m.msgNo || null, ack: m.ack || null, rej: m.rej || null, igate: tp ? p.src : null, demo: rx.demo });
   }
-}
-
-// 自分あての欄に 1 行足す（ack を返したことなど）
-function rxNoteMine(text) {
-  const d = new Date();
-  const t = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
-  $('rxMine').textContent = `${t} ${text}\n` + $('rxMine').textContent;
 }
 
 async function rxStart() {
   if (rx.ctx) return;
   try {
     const devId = $('rxDev').value;
+    if (!devId) log('入り口が「いつもの入り口」です。何も読めないときは「入り口の一覧を読む」で IC-705 の USB の音を選んでください');
     // 音の加工（エコー消し・雑音消し・自動の大きさ）は APRS の音を壊すので切る
     rx.stream = await navigator.mediaDevices.getUserMedia({ audio: {
       deviceId: devId ? { exact: devId } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });

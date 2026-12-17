@@ -1,5 +1,5 @@
 // 無線機（IC-705・IC-9700）と USB（Web Serial）で CI-V をやり取りする部品と、音を出す部品。画面にはさわらない。
-// 試験ページ（app.js）は前からの自分のコードのまま。ビーコン（beacon.js）がこれを使う。
+// 試験ページ（app.js）は前からの自分のコードのまま。APRS のページ（beacon.js）がこれを使う。
 'use strict';
 
 const Radio = (() => {

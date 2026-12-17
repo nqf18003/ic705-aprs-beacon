@@ -34,3 +34,23 @@ input[type=text] { width: 100%; }
 body.txing { box-shadow: inset 0 0 0 4px var(--tx); }
 fieldset.spot { border: 1px solid #8884; border-radius: 6px; margin: 8px 0; padding: 4px 10px; }
 fieldset.spot legend { padding: 0 4px; }
+/* 横長の画面: 左に 1〜6、右に登頂記録・メッセージ・やりとり（2026-12-17）。狭い画面は 1 → 右の欄 → 2〜6 の順に 1 列 */
+.talk { background: #111317; border-radius: 6px; padding: 6px 8px; max-height: 22em; overflow: auto; font-size: 0.9rem; }
+.talk .msg { display: grid; grid-template-columns: max-content max-content max-content 1fr; gap: 0 8px; padding: 4px 0; border-bottom: 1px solid #2a2e35; }
+.talk .msg:last-child { border-bottom: 0; }
+.talk .t { color: var(--fg2); font-variant-numeric: tabular-nums; }
+.talk .dir { font-weight: bold; }
+.talk .to .dir { color: var(--accent); }
+.talk .from .dir { color: var(--ok); }
+.talk .call { font-family: ui-monospace, monospace; }
+.talk .body { word-break: break-all; font-family: ui-monospace, monospace; }
+.talk .mark { color: var(--ok); font-size: 0.8rem; margin-left: 6px; }
+.talk .mark.ng { color: var(--ng); }
+#msgBox { border: 1px solid var(--accent); }
+@media (min-width: 900px) and (orientation: landscape) {
+  main.wide { max-width: 1500px; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "a b" "c b"; gap: 0 12px; align-items: start; }
+  .colA { grid-area: a; }
+  .colC { grid-area: c; }
+  .side { grid-area: b; position: sticky; top: 0; max-height: 100vh; overflow: auto; }
+}
