@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IC-705 APRS 音の試験</title>
-<link rel="stylesheet" href="style.css?v=2026-12-17-4">
+<link rel="stylesheet" href="style.css?v=2026-12-17-6">
 </head>
 <body>
 <main>
   <h1>IC-705 APRS 音の試験</h1>
-  <p class="note">版 2026-12-17-4（古い版が出たら再読み込みしてください）</p>
+  <p class="note">版 2026-12-17-6（古い版が出たら再読み込みしてください）</p>
   <p class="note"><a href="beacon.html">APRS のページへ</a>（登頂記録・メッセージ・受信して ack）</p>
   <p class="note">APRS（1200 bps）の音をこの端末で作って、USB ケーブルで IC-705 に入るかを試すページです。
     音を出すだけなら電波は出ません。送信は下の「4. 送信して試す」でだけ行います。</p>
@@ -123,15 +123,15 @@
   <section>
     <h2>5. 受信の試験（実験）</h2>
     <p class="note">IC-705 の受信の音（USB）を聞いて、APRS を解読します。<b>電波は出しません。</b>
-      IC-705 は 144.660 MHz・FM（FM-D でも）にしておきます。入り口はパソコンなら「マイク (USB Audio CODEC)」です。
+      IC-705 は 144.660 MHz・FM（FM-D でも）にしておきます。入力元はパソコンなら「マイク (USB Audio CODEC)」です。
       自分あて（3 のコールサイン、SSID まで同じ）のメッセージは上の欄に出ます。</p>
     <div class="row">
-      <button id="rxListBtn" type="button">入り口の一覧を読む</button>
-      <select id="rxDev"><option value="">いつもの入り口</option></select>
+      <button id="rxListBtn" type="button">入力元の一覧</button>
+      <select id="rxDev"><option value="">既定の入力元</option></select>
     </div>
     <div class="row">
-      <button id="rxStartBtn" type="button">聞く</button>
-      <button id="rxStopBtn" type="button">止める</button>
+      <button id="rxStartBtn" type="button">受信開始</button>
+      <button id="rxStopBtn" type="button">受信停止</button>
       <button id="rxDemoBtn" type="button">デモの音で試す</button>
     </div>
     <div class="row">
@@ -160,9 +160,9 @@
     <pre id="log" class="log"></pre>
   </section>
 </main>
-<script src="aprs.js?v=2026-12-17-4"></script>
-<script src="rx.js?v=2026-12-17-4"></script>
-<script src="app.js?v=2026-12-17-4"></script>
-<script src="rxui.js?v=2026-12-17-4"></script>
+<script src="aprs.js?v=2026-12-17-6"></script>
+<script src="rx.js?v=2026-12-17-6"></script>
+<script src="app.js?v=2026-12-17-6"></script>
+<script src="rxui.js?v=2026-12-17-6"></script>
 </body>
 </html>

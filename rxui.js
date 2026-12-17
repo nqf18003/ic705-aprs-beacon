@@ -7,7 +7,7 @@ const rx = { ctx: null, stream: null, node: null, demod: null, seen: new Map(), 
 const REC_SEC = 30;   // いつも直前の 30 秒を覚えておき、「保存」で WAV にする
 
 async function rxListInputs() {
-  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) { log('この端末は音の入り口の一覧を読めません'); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) { log('この端末は入力元の一覧を読めません'); return; }
   try {
     const s = await navigator.mediaDevices.getUserMedia({ audio: true });
     s.getTracks().forEach((tr) => tr.stop());
@@ -15,20 +15,20 @@ async function rxListInputs() {
   const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
   const sel = $('rxDev');
   const keep = load('rxDev', '');
-  sel.replaceChildren(new Option('いつもの入り口', ''));
+  sel.replaceChildren(new Option('既定の入力元', ''));
   for (const d of devs) {
     if (!d.deviceId || d.deviceId === 'default') continue;
     sel.appendChild(new Option(d.label || `（名前なし ${d.deviceId.slice(0, 6)}）`, d.deviceId));
   }
   const usb = devs.find((d) => d.deviceId && d.deviceId !== 'default' && /usb/i.test(d.label) && !/^2-/.test(d.label.replace(/^[^(]*\(/, '')));
   sel.value = devs.some((d) => d.deviceId === keep) ? keep : usb ? usb.deviceId : '';
-  if (!keep && usb) { save('rxDev', usb.deviceId); log(`入り口に「${usb.label}」を選びました（ちがえば選び直してください）`); }
-  log(`音の入り口 ${devs.length} 個`);
+  if (!keep && usb) { save('rxDev', usb.deviceId); log(`入力元に「${usb.label}」を選びました（ちがえば選び直してください）`); }
+  log(`入力元 ${devs.length} 個`);
   // モニターの出し先（パソコンのスピーカーを選ぶ。IC-705 をつなぐと「いつもの出し先」が IC-705 になることがある）
   const outs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audiooutput');
   const os = $('rxOut');
   const keepOut = load('rxOut', '');
-  os.replaceChildren(new Option('いつもの出し先', ''));
+  os.replaceChildren(new Option('既定の出力先', ''));
   for (const d of outs) {
     if (!d.deviceId || d.deviceId === 'default') continue;
     os.appendChild(new Option(d.label || `（名前なし ${d.deviceId.slice(0, 6)}）`, d.deviceId));
@@ -66,8 +66,8 @@ function rxFrame(bytes) {
   let mine = null;
   if (m && me && m.to.toUpperCase() === APRS.callText(me)) {
     const via = tp ? `（${p.src} がネットから流したもの）` : '';
-    mine = m.ack ? `${from} から受け取りの知らせ（ack${m.ack}）${via}`
-      : m.rej ? `${from} から断りの知らせ（rej${m.rej}）${via}`
+    mine = m.ack ? `${from} から ack${m.ack}${via}`
+      : m.rej ? `${from} から rej${m.rej}${via}`
         : `${from} から: ${m.body}${m.msgNo ? `（番号 ${m.msgNo}）` : ''}${via}`;
     log(`${rx.demo ? '（デモ）' : ''}自分あてのメッセージ: ${mine}`);
   }
@@ -82,7 +82,7 @@ async function rxStart() {
   if (rx.ctx) return;
   try {
     const devId = $('rxDev').value;
-    if (!devId) log('入り口が「いつもの入り口」です。何も読めないときは「入り口の一覧を読む」で IC-705 の USB の音を選んでください');
+    if (!devId) log('入力元が「既定の入力元」です。何も読めないときは「入力元の一覧」で IC-705 の USB の音を選んでください');
     // 音の加工（エコー消し・雑音消し・自動の大きさ）は APRS の音を壊すので切る
     rx.stream = await navigator.mediaDevices.getUserMedia({ audio: {
       deviceId: devId ? { exact: devId } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
@@ -111,23 +111,23 @@ async function rxStart() {
       $('rxLevelText').textContent = v > 0.0001 ? `${(20 * Math.log10(v)).toFixed(0)} dB` : '音なし';
     }, 200);
     const label = rx.stream.getAudioTracks()[0]?.label || '';
-    log(`受信を始めました（${label || 'いつもの入り口'}・${rx.ctx.sampleRate} Hz）`);
+    log(`受信を開始しました（${label || '既定の入力元'}・${rx.ctx.sampleRate} Hz）`);
     $('rxStartBtn').disabled = true; $('rxStopBtn').disabled = false;
   } catch (e) {
-    log(`受信を始められませんでした（${e.name || ''} ${e.message}）`);
+    log(`受信を開始できませんでした（${e.name || ''} ${e.message}）`);
     await rxStop(true);
   }
 }
 
 async function rxSetOut() {
   const id = $('rxOut').value;
-  if (!rx.ctx || !rx.ctx.setSinkId) { if (id) log('この端末はモニターの出し先を選べません（いつもの出し先で鳴らします）'); return; }
-  try { await rx.ctx.setSinkId(id || ''); } catch (e) { log(`モニターの出し先を選べませんでした（${e.name}）`); }
+  if (!rx.ctx || !rx.ctx.setSinkId) { if (id) log('この端末はモニターの出力先を選べません（既定の出力先で鳴らします）'); return; }
+  try { await rx.ctx.setSinkId(id || ''); } catch (e) { log(`モニターの出力先を選べませんでした（${e.name}）`); }
 }
 
 // 直前の 30 秒を WAV で保存する（ダウンロードのフォルダーへ）
 function rxSave() {
-  if (!rx.rec || !rx.ctx) { log('「聞く」を押してから保存してください'); return; }
+  if (!rx.rec || !rx.ctx) { log('「受信開始」を押してから保存してください'); return; }
   const n = rx.recFull ? rx.rec.length : rx.recPos;
   if (n < 100) { log('まだ音がありません'); return; }
   const out = new Float32Array(n);
@@ -151,7 +151,7 @@ async function rxStop(quiet) {
   rx.demod = null; rx.mon = null;
   $('rxStartBtn').disabled = false; $('rxStopBtn').disabled = true;
   $('rxLevel').value = 0; $('rxLevelText').textContent = '　';
-  if (!quiet) log('受信を止めました');
+  if (!quiet) log('受信を停止しました');
 }
 
 // デモ: 作った音（位置 1 つと自分あてのメッセージ 1 つ）に雑音をのせて解読する。入り口も電波も使わない

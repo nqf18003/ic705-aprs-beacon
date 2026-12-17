@@ -54,3 +54,7 @@ fieldset.spot legend { padding: 0 4px; }
   .colC { grid-area: c; }
   .side { grid-area: b; position: sticky; top: 0; max-height: 100vh; overflow: auto; }
 }
+/* デバッグ表示（beacon.html?debug）のときだけ出す部分（2026-12-17） */
+body:not(.debug) .dbg { display: none !important; }
+body.debug .nodbg { display: none !important; }
+.lastlog { margin: 12px 0 0; padding: 6px 10px; background: var(--card); border-radius: 8px; color: var(--fg2); font-size: 0.85rem; min-height: 1.5em; }

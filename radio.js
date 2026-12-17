@@ -123,7 +123,7 @@ const Radio = (() => {
       }
     }
     async write(u8) {
-      if (!this.isOpen) throw new Error('USB につないでいません');
+      if (!this.isOpen) throw new Error('USB に接続していません');
       const r = await this.dev.transferOut(this.epOut, u8);
       if (r.status !== 'ok') throw new Error(`USB に送れませんでした（${r.status}）`);
     }
@@ -186,7 +186,7 @@ const Radio = (() => {
     openDemo() {
       this.demo = new DemoRadio((bytes) => this.onBytes(bytes));
       this.isIc9700 = false;
-      this.log('デモの無線機につなぎました（電波は出ません）');
+      this.log('デモの無線機に接続しました（電波は出ません）');
     }
 
     async close() {
@@ -350,7 +350,7 @@ const Radio = (() => {
     openDemo() { this.demo = true; this.sentText = ''; }
     async write(text) {
       if (this.demo) { this.sentText += text; return; }
-      if (!this.writer) throw new Error('DV データの COM ポートにつないでいません');
+      if (!this.writer) throw new Error('DV データの COM ポートに接続していません');
       await this.writer.write(new Uint8Array([...text].map((c) => c.charCodeAt(0) & 0x7F)));
     }
     async close() {
@@ -436,7 +436,7 @@ const Radio = (() => {
       const a = new Audio(url);
       a.volume = this.volume;
       if (this.devId && a.setSinkId) {
-        try { await a.setSinkId(this.devId); } catch (e) { this.log(`出し先を選べませんでした（${e.name}）。いつもの出し先に出します`); }
+        try { await a.setSinkId(this.devId); } catch (e) { this.log(`出力先を選べませんでした（${e.name}）。既定の出力先に出します`); }
       }
       this.current = a;
       const done = new Promise((r) => a.addEventListener('ended', r, { once: true }));
