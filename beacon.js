@@ -208,7 +208,7 @@ const isDprs = () => $('kind').value === 'dprs';
 function preview() {
   const lat = Number($('lat').value), lon = Number($('lon').value);
   const haveLatLon = $('lat').value.trim() !== '' && $('lon').value.trim() !== '';
-  const p = haveLatLon ? buildPacket(lat, lon) : { err: '位置情報がまだありません（「位置情報を読む」か、緯度・経度を入れる）' };
+  const p = haveLatLon ? buildPacket(lat, lon) : { err: '位置情報がまだありません（「位置情報を取得」か、緯度・経度を入れる）' };
   if (p.err) { $('pkt').textContent = p.err; return; }
   $('pkt').textContent = isDprs()
     ? `${p.line.trim()}\n（D-PRS の文。${p.line.length} 文字。経路の欄は使いません）`
@@ -791,7 +791,7 @@ function init() {
   $('keepPos').addEventListener('change', () => { if ($('keepPos').checked) savePos(); else ['lat', 'lon', 'keepPos'].forEach(forget); });
   for (const k of ['lat', 'lon']) $(k).addEventListener('input', () => { savePos(); preview(); });
   $('posBtn').addEventListener('click', async () => {
-    $('posNote').textContent = '読んでいます…';
+    $('posNote').textContent = '取得しています…';
     const p = await readPosition();
     if (p.err) { $('posNote').textContent = p.err; return; }
     showPosition(p);
