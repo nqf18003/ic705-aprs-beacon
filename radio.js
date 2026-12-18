@@ -183,10 +183,11 @@ const Radio = (() => {
       if (this.port) await this.close();
     }
 
-    openDemo() {
-      this.demo = new DemoRadio((bytes) => this.onBytes(bytes));
-      this.isIc9700 = false;
-      this.log('デモの無線機に接続しました（電波は出ません）');
+    // kind '9700' = IC-9700 のまね（メイン・サブの選び 07 D0 を受ける。sub144 ならサブが 144 MHz 帯で、メインを 144 にできない）
+    openDemo(kind, sub144) {
+      this.demo = new DemoRadio((bytes) => this.onBytes(bytes), kind === '9700', !!sub144);
+      this.isIc9700 = kind === '9700';
+      this.log(`デモの無線機${this.isIc9700 ? '（IC-9700）' : ''}に接続しました（電波は出ません）`);
     }
 
     async close() {
@@ -278,6 +279,8 @@ const Radio = (() => {
     }
 
     setFreq(hz) { return this.cmdOk([0x05, ...hzToBcd(hz)]); }
+    // IC-9700: 07 D0 = メインバンドを選ぶ（送信はメインで出るので、切り替えはメインに対して行う）
+    selectMain() { return this.cmdOk([0x07, 0xD0]); }
     // 26 00: 今の VFO の [モード, DATA, フィルター]。FM=05・DV=17
     readMode() { return this.read([0x26, 0x00]); }
     setMode(mode, data, fil) { return this.cmdOk([0x26, 0x00, mode, data, fil]); }
@@ -373,7 +376,8 @@ const Radio = (() => {
 
   // 偽の無線機（144.660 MHz・FM、GPS は東京駅、スケルチは閉じている）
   class DemoRadio {
-    constructor(reply) {
+    constructor(reply, is9700, sub144) {
+      this.is9700 = is9700; this.sub144 = sub144; this.main = false;
       this.reply = (arr) => setTimeout(() => reply(new Uint8Array([0xFE, 0xFE, CTRL, 0xA4, ...arr, 0xFD])), 30);
       this.hz = 145_000_000; this.tx = false; this.busyUntil = 0;
       this.mode = [0x05, 0x00, 0x01]; this.dup = 0x10; this.offset = [0x00, 0x00, 0x06]; this.calls = 'CQCQCQ                  ';
@@ -381,7 +385,13 @@ const Radio = (() => {
     write(bytes) {
       const c = bytes.slice(4, -1);
       if (c[0] === 0x03) this.reply([0x03, ...hzToBcd(this.hz)]);
-      else if (c[0] === 0x05) { this.hz = bcdToHz(c.slice(1, 6)); this.reply([0xFB]); }
+      else if (c[0] === 0x05) {
+        const hz = bcdToHz(c.slice(1, 6));
+        // IC-9700 はメインとサブを同じバンドにできない
+        if (this.is9700 && this.sub144 && hz >= 144e6 && hz < 146e6) this.reply([0xFA]);
+        else { this.hz = hz; this.reply([0xFB]); }
+      }
+      else if (c[0] === 0x07 && c[1] === 0xD0 && this.is9700) { this.main = true; this.reply([0xFB]); }
       else if (c[0] === 0x26 && c.length === 2) this.reply([0x26, 0x00, ...this.mode]);
       else if (c[0] === 0x26) { this.mode = c.slice(2, 5); this.reply([0xFB]); }
       else if (c[0] === 0x06) { this.mode = [c[1], 0x00, 0x01]; this.reply([0xFB]); }

@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IC-705 APRS</title>
-<link rel="stylesheet" href="style.css?v=2026-12-18-1">
+<link rel="stylesheet" href="style.css?v=2026-12-19-6">
 </head>
 <body>
 <main class="wide">
   <h1>IC-705 APRS</h1>
-  <p class="note">版 2026-12-18-1（古い版が出たら再読み込みしてください）</p>
+  <p class="note">版 2026-12-19-6（古い版が出たら再読み込みしてください）</p>
   <p class="note">IC-705 と USB ケーブル 1 本で、位置情報とメッセージを APRS・D-PRS で送信し、受信したメッセージに ack を返します。
     <a href="index.html">音の試験ページ</a></p>
   <p class="note dbg"><b>デバッグ表示</b>（デモ・ログ・WAV 保存などを出しています）。<a href="beacon.html">ふだんのページへ</a></p>
@@ -33,6 +33,8 @@
       <input id="addr" type="text" value="A4" size="3" maxlength="2" spellcheck="false">
       <button id="connBtn" type="button">接続</button>
       <button id="demoBtn" type="button" class="dbg">デモ</button>
+      <button id="demo9700Btn" type="button" class="dbg">デモ（IC-9700）</button>
+      <label class="dbg"><input id="demoSub144" type="checkbox"> サブが 144 MHz 帯</label>
     </div>
     <p class="note" id="serialNote"></p>
     <div class="row">
@@ -61,62 +63,6 @@
     </div>
   </details>
   </div>
-
-  <aside class="side">
-  <p class="lastlog" id="lastLog">　</p>
-  <details class="sec" id="sec3" open>
-    <summary><h2>位置情報</h2></summary>
-    <div class="grid">
-      <label for="src">取得元</label>
-      <select id="src">
-        <option value="radio">無線機の GPS（IC-705）</option>
-        <option value="device">この端末の GPS</option>
-        <option value="fixed">下の緯度・経度</option>
-      </select>
-      <label for="lat">緯度</label>
-      <input id="lat" type="text" inputmode="decimal" placeholder="例 35.6812">
-      <label for="lon">経度</label>
-      <input id="lon" type="text" inputmode="decimal" placeholder="例 139.7671">
-      <span></span>
-      <div>
-        <div class="row"><button id="posBtn" type="button">位置情報を読む</button><span id="posNote" class="note"></span></div>
-        <label class="check"><input id="keepPos" type="checkbox"> この位置情報を保存（この端末のブラウザーだけ）</label>
-      </div>
-    </div>
-    <div class="row">
-      <button id="nowBtn" type="button" class="tx" disabled>送信</button>
-      <span class="freq" id="state">　</span>
-    </div>
-    <pre id="pkt" class="pkt dbg">（コールサインと位置情報がそろうと、送信する文が出ます）</pre>
-  </details>
-
-  <details class="sec" id="msgBox" open>
-    <summary><h2>メッセージ送信</h2></summary>
-    <div class="grid">
-      <label for="msgTo">To</label>
-      <input id="msgTo" type="text" list="msgToList" placeholder="APRS2SOTA" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="9">
-      <label for="msgText">Message</label>
-      <input id="msgText" type="text" maxlength="67" placeholder="半角（67 文字まで）" autocomplete="off" spellcheck="false">
-    </div>
-    <datalist id="msgToList"><option value="APRS2SOTA"></option></datalist>
-    <div class="row">
-      <button id="msgSendBtn" type="button" class="tx" disabled>送信</button>
-      <span class="note" id="msgState">　</span>
-    </div>
-    <p class="note" id="testLinkRow" hidden><a id="testLink" href="#" target="_blank" rel="noopener">aprs.fi のメッセージ</a>（着くまで 1〜2 分）</p>
-    <h3>定型文</h3>
-    <div id="tpls" class="tpls"></div>
-    <p class="note">押すと Message に入り、「保存」で今の Message をその枠に覚えます（Message が空なら初めの文に戻します）。</p>
-    <div class="row dbg"><button id="msgTestBtn" type="button">自分あての試しを入れる</button></div>
-  </details>
-
-  <section>
-    <h2>やりとり</h2>
-    <div id="talk" class="talk"><p class="note">まだありません（受信するには「受信開始」）</p></div>
-    <p class="note">✓届いた = 相手から ack を受信、↩ack = こちらから ack を送信。</p>
-  </section>
-
-  </aside>
 
   <div class="colC">
   <details class="sec" id="sec2" open>
@@ -179,6 +125,7 @@
       </div>
       <p class="note">IC-705 は「USB(B)端子機能」を DVデータ、GPS TX Mode を OFF にします。</p>
     </div>
+    <label class="check"><input id="rxAck" type="checkbox" checked> 自分あてのメッセージに ack を返す（送信許可のときだけ）</label>
     <label class="check"><input id="txOk" type="checkbox"> 送信許可（周波数・出力・アンテナを確かめた）</label>
 
     <h3>受信設定</h3>
@@ -190,7 +137,8 @@
       <meter id="rxLevel" min="0" max="1" value="0"></meter>
       <span class="note" id="rxLevelText">　</span>
     </div>
-    <label class="check"><input id="rxAck" type="checkbox" checked> 自分あてのメッセージに ack を返す（送信許可のときだけ）</label>
+    <!-- 動作ログの最新 1 行（「受信を開始しました」など。ログを隠していても理由が見えるように。2026-12-19 ユーザーの希望でここへ） -->
+    <p class="lastlog" id="lastLog">　</p>
     <div class="row dbg">
       <button id="rxDemoBtn" type="button">デモの音で受信</button>
       <button id="rxSaveBtn" type="button">直前の 30 秒を保存（WAV）</button>
@@ -212,15 +160,79 @@
     <h2>動作ログ</h2>
     <pre id="log" class="log"></pre>
   </section>
+  </div>
+
+  <!-- 右の列（2 列のとき）。1 列のときは左の列のあとに続く（2026-12-19 ユーザーの希望: 1 列は左→右の順） -->
+  <aside class="side">
+  <details class="sec" id="sec3" open>
+    <summary><h2>位置情報</h2></summary>
+    <div class="grid">
+      <label for="src">取得元</label>
+      <select id="src">
+        <option value="radio">無線機の GPS（IC-705）</option>
+        <option value="device">この端末の GPS</option>
+        <option value="fixed">下の緯度・経度</option>
+      </select>
+      <label for="lat">緯度</label>
+      <input id="lat" type="text" inputmode="decimal" placeholder="例 35.6812">
+      <label for="lon">経度</label>
+      <input id="lon" type="text" inputmode="decimal" placeholder="例 139.7671">
+      <span></span>
+      <div>
+        <div class="row"><button id="posBtn" type="button">位置情報を読む</button><span id="posNote" class="note"></span></div>
+        <label class="check"><input id="keepPos" type="checkbox"> この位置情報を保存（この端末のブラウザーだけ）</label>
+      </div>
+    </div>
+    <div class="row">
+      <button id="nowBtn" type="button" class="tx" disabled>送信</button>
+      <span class="freq" id="state">　</span>
+    </div>
+    <pre id="pkt" class="pkt dbg">（コールサインと位置情報がそろうと、送信する文が出ます）</pre>
+  </details>
+
+  <details class="sec" id="msgBox" open>
+    <summary><h2>メッセージ送信</h2></summary>
+    <div class="grid">
+      <label for="msgTo">To</label>
+      <input id="msgTo" type="text" list="msgToList" placeholder="APRS2SOTA" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="9">
+      <label for="msgText">Message</label>
+      <input id="msgText" type="text" maxlength="67" placeholder="半角（67 文字まで）" autocomplete="off" spellcheck="false">
+    </div>
+    <datalist id="msgToList"><option value="APRS2SOTA"></option></datalist>
+    <div class="row">
+      <button id="msgSendBtn" type="button" class="tx" disabled>送信</button>
+      <span class="note" id="msgState">　</span>
+    </div>
+    <p class="note" id="testLinkRow" hidden><a id="testLink" href="#" target="_blank" rel="noopener">aprs.fi のメッセージ</a>（着くまで 1〜2 分）</p>
+    <h3>定型文</h3>
+    <div id="tpls" class="tpls"></div>
+    <p class="note">押すと Message に入り、「保存」で今の Message をその枠に覚えます（Message が空なら初めの文に戻します）。</p>
+    <div class="row dbg"><button id="msgTestBtn" type="button">自分あての試しを入れる</button></div>
+  </details>
+
+  <section>
+    <h2>受信メッセージ</h2>
+    <div class="row">
+      <label for="talkView">表示</label>
+      <select id="talkView">
+        <option value="mine">自分あてのみ</option>
+        <option value="all">すべて（ほかの局の位置・気象・状態も）</option>
+      </select>
+    </div>
+    <div id="talk" class="talk"><p class="note">まだありません（受信するには「受信開始」）</p></div>
+    <p class="note">To = 送信したもの、From = 自分あて。✓届いた = 相手から ack を受信、↩ack = こちらから ack を送信。「すべて」では同じ局は最新の 1 行にまとめ、距離・方角は位置情報の緯度・経度から出します。</p>
+  </section>
+
+  </aside>
+  </div>
   <p class="note nodbg"><a href="beacon.html?debug">デバッグ用ページ</a>（デモ・ログ・WAV 保存・実験の機能）</p>
-  </div>
-  </div>
 </main>
-<script src="aprs.js?v=2026-12-18-1"></script>
-<script src="radio.js?v=2026-12-18-1"></script>
-<script src="repeaters.js?v=2026-12-18-1"></script>
-<script src="beacon.js?v=2026-12-18-1"></script>
-<script src="rx.js?v=2026-12-18-1"></script>
-<script src="rxui.js?v=2026-12-18-1"></script>
+<script src="aprs.js?v=2026-12-19-6"></script>
+<script src="radio.js?v=2026-12-19-6"></script>
+<script src="repeaters.js?v=2026-12-19-6"></script>
+<script src="aprsparse.js?v=2026-12-19-6"></script>
+<script src="beacon.js?v=2026-12-19-6"></script>
+<script src="rx.js?v=2026-12-19-6"></script>
+<script src="rxui.js?v=2026-12-19-6"></script>
 </body>
 </html>

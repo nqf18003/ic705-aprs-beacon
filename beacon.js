@@ -52,7 +52,7 @@ function connNote() {
   const demo = DEBUG ? '「デモ」は偽の無線機で、電波は出ません。' : '';
   if (!hasSerial && !hasUsb) return `この端末は USB の機器が使えません（Chrome・Edge で開いてください）。${DEBUG ? '「デモ」で動きだけ試せます。' : ''}`;
   if (useUsb()) return `IC-705 を選びます（Android は初めの 1 回だけ許可を聞かれます）。FT8TW など IC-705 を使うアプリは先に閉じてください。${demo}`;
-  return `一覧から IC-705 の「Serial Port A (CI-V)」（IC-9700 は番号の小さいほう）を選びます。${demo}`;
+  return `一覧から IC-705 の「Serial Port A (CI-V)」（IC-9700 は番号の小さいほう。メインバンドを 144 MHz 帯に）を選びます。${demo}`;
 }
 
 async function connect() {
@@ -75,6 +75,7 @@ async function connect() {
     radio.addr = radioAddr();
     log(`接続しました（${$('baud').value} bps・アドレス ${$('addr').value.toUpperCase()}）`);
     setConnUi(true);
+    await useRigAudio();
     await refreshFreq();
   } catch (e) {
     log(`接続できませんでした（${e.message}）`);
@@ -83,14 +84,48 @@ async function connect() {
   }
 }
 
-async function connectDemo() {
+async function connectDemo(kind, sub144) {
   if (radio.connected) return;
-  radio.openDemo();
+  radio.openDemo(kind, sub144);
   radio.addr = 0xA4;
   if (!dvPort.connected) { dvPort.openDemo(); setDvUi(); }
   setConnUi(true);
+  await useRigAudio();
   await refreshFreq();
 }
+
+// ---- IC-9700 にも使う（2026-12-19。パソコンの Web Serial だけ） ----
+// 出力先・入力元は無線機ごとに覚える（IC-9700 は devId.9700・rxDev.9700）。rxui.js も rigKey を使う
+function rigKey(k) { return radio.isIc9700 ? `${k}.9700` : k; }
+function rigIs9700() { return !!radio.isIc9700; }
+let rigAudioKind = '';   // 今の出力先・入力元がどちらの無線機のものか（'' = IC-705）
+async function useRigAudio() {
+  const kind = radio.isIc9700 ? '9700' : '';
+  if (kind === rigAudioKind) return;
+  rigAudioKind = kind;
+  audio.devId = load(rigKey('devId'), '');
+  if (Radio.AudioOut.canPickDevice()) {
+    const devs = await audio.listDevices();
+    // IC-9700 は「2- USB Audio CODEC」（このパソコン。IC-705 は番号なし）
+    if (!audio.devId && kind) {
+      const d = devs.find((x) => /\(2- USB Audio CODEC/i.test(x.label));
+      if (d) { audio.devId = d.id; save(rigKey('devId'), d.id); log(`出力先に「${d.label}」を選びました（ちがえば選び直してください）`); }
+    }
+    $('devSel').replaceChildren(new Option('既定の出力先', ''), ...devs.map((d) => new Option(d.label, d.id)));
+    $('devSel').value = devs.some((d) => d.id === audio.devId) ? audio.devId : '';
+  }
+  if (typeof rxListInputs === 'function') await rxListInputs();
+  log(kind ? 'IC-9700 用の出力先・入力元にしました' : 'IC-705 用の出力先・入力元にしました');
+}
+
+// IC-9700 はメインバンドで送信する。切り替えの前にメインを選ぶ
+async function mainBand() {
+  if (!radio.isIc9700) return true;
+  if (await retry(() => radio.selectMain())) return true;
+  log('IC-9700 のメインバンドを選べませんでした');
+  return false;
+}
+const IC9700_BAND = 'IC-9700 のメインバンドを 144 MHz 帯にしてください（サブバンドが 144 MHz 帯だとメインを 144 にできません。MAIN/SUB を入れ替えるか、サブを別のバンドに）';
 
 let lastHz = null;
 async function refreshFreq() {
@@ -235,13 +270,14 @@ async function tuneFor(dprs) {
     if (m && m[0] !== DV) return { err: '無線機が DV モードではありません（DR モードでレピーターを選ぶか、レピーターを一覧から選ぶ）' };
     return null;
   }
+  await mainBand();
   const saved = { hz: await radio.readFreq(), mode: await radio.readMode(), dup: await radio.readDuplex() };
   if (dprs) { saved.off = await radio.readOffset(); saved.calls = await radio.readDvCalls(); }
   if (saved.hz == null || !saved.mode) return { err: '今の周波数・モードが読めないので、切り替えずにやめました' };
   const fail = (what) => ({ err: `${what}を変えられませんでした（無線機を VFO にしてください）`, restore: saved });
   if (!dprs) {
     if (saved.dup !== 0x10 && !await retry(() => radio.setDuplex(0x10))) return fail('シフト');
-    if (!await retry(() => radio.setFreq(APRS_HZ))) return fail('周波数');
+    if (!await retry(() => radio.setFreq(APRS_HZ))) return radio.isIc9700 ? { err: IC9700_BAND, restore: saved } : fail('周波数');
     if (!await retry(() => radio.setMode(FM, 0x01, 0x01))) return fail('モード（FM-D）');
     log('144.660 MHz・FM-D に切り替えました');
   } else {
@@ -360,6 +396,7 @@ async function transmit(p, note) {
 // D-PRS: 送信して、頭（ヘッダー）が出たあとに文を DV データへ流し、載り切るまで待って受信へ
 async function transmitDprs(p, note) {
   lastRep = null;
+  if (radio.isIc9700) log('IC-9700 の D-PRS はまだ試していません（DV データの COM ポート・本体の設定が IC-705 と違うかもしれません）');
   // 送信の前に「最後に受けた DV のコールサイン」を読んでおく（あとで変わったかで、今回の返事かを見分ける）
   const before = await radio.read([0x20, 0x00, 0x02], 900);
   txStart();
@@ -452,23 +489,90 @@ function nextMsgNo() {
   save('msgNo', String(n));
   return String(n);
 }
-// やりとり: { t, dir: 'to'|'from', call, text, no, via, acked, rej, replied }
+// 受信メッセージ（もとの名前は「やりとり」）: { t, at, dir: 'to'|'from', call, text, no, via, acked, rej, replied }
 const talk = [];
+// ほかの局（「すべて」のときに出す。同じ局は最新の 1 行）: 局 → { call, t, at, pos, status, msg, other, via }
+const stations = new Map();
 const myCall = () => { const c = APRS.parseCall($('call').value); return c ? APRS.callText(c) : ''; };
 function talkAdd(e) {
-  e.t = clock();
+  e.t = clock(); e.at = Date.now();
   talk.unshift(e);
   if (talk.length > 200) talk.pop();
   showTalk();
   return e;
 }
+// 受信したパケットを 1 つ受け取る（rxui.js が呼ぶ）。局ごとに最新の中身を覚える
+function rxOnFrame(p) {
+  if (typeof APRSP === 'undefined') return;
+  const r = APRSP.parse(p);
+  // 自分あてのメッセージは From の行に出るので、ここでは数えない
+  if (r.kind === 'msg' && r.to.toUpperCase() === myCall()) return;
+  const key = r.kind === 'object' || r.kind === 'item' ? `obj:${r.name}` : r.src;
+  const st = stations.get(key) || { call: r.kind === 'object' || r.kind === 'item' ? r.name : r.src, n: 0 };
+  st.t = clock(); st.at = Date.now(); st.n++;
+  if (r.kind === 'object' || r.kind === 'item') st.by = r.src;
+  if (['pos', 'wx', 'object', 'item'].includes(r.kind)) { st.pos = r; if (r.status) st.status = r.status; }
+  else if (r.kind === 'status') st.status = r.status;
+  else if (r.kind === 'msg') st.msg = `→ ${r.to}: ${r.body}`;
+  else if (r.comment) st.other = r.comment;
+  // どこを通って来たか（最後に中継したデジピーター。iGate がネットから流したものはその iGate）
+  // WIDE2* などはデジピーターの名前ではないので、印の付いた局のうち最後の実際の局を取る
+  const used = [...(p.path || [])].filter((x) => x.endsWith('*')).map((x) => x.slice(0, -1));
+  const named = used.filter((x) => !/^(WIDE|TRACE|RELAY|TCPIP|qA)/i.test(x));
+  const digi = named.length ? `${named[named.length - 1]}*` : used.length ? `${used[used.length - 1]}*` : null;
+  st.via = r.igate ? `${r.igate} がネットから` : digi ? `${digi.slice(0, -1)} 経由` : '直接';
+  stations.set(key, st);
+  if (stations.size > 300) { const old = [...stations.entries()].sort((a, b) => a[1].at - b[1].at)[0]; stations.delete(old[0]); }
+  if ($('talkView').value === 'all') showTalk();
+}
+window.rxOnFrame = rxOnFrame;
+
+// 1 局の 1 行の中身
+function stationText(st) {
+  const r = st.pos;
+  const a = [];
+  if (r) {
+    if (r.label) a.push(r.label);
+    const lat = Number($('lat').value), lon = Number($('lon').value);
+    if (r.lat != null && $('lat').value && $('lon').value && Number.isFinite(lat) && Number.isFinite(lon)) {
+      const d = APRSP.distance(lat, lon, r.lat, r.lon);
+      a.push(`${d.km < 10 ? d.km.toFixed(1) : Math.round(d.km)} km ${d.dir}`);
+    }
+    if (r.kind === 'wx') { const w = APRSP.weatherText(r.wx); if (w) a.push(w); }
+    else {
+      if (r.speed) a.push(`${r.speed} km/h${r.course != null ? ` ${APRSP.dirName(r.course)}へ` : ''}`);
+      if (r.alt != null) a.push(`${r.alt} m`);
+    }
+    if (r.killed) a.push('（消えた）');
+    if (st.by) a.push(`by ${st.by}`);
+    if (r.comment) a.push(r.comment);
+  }
+  if (st.status) a.push(st.status);
+  if (st.msg) a.push(st.msg);
+  if (!r && st.other) a.push(st.other);
+  return a.join('・');
+}
+
 function showTalk() {
   const box = $('talk');
-  if (!talk.length) return;
-  box.replaceChildren(...talk.map((e) => {
+  const all = $('talkView') && $('talkView').value === 'all';
+  const items = talk.map((e) => ({ at: e.at || 0, e }));
+  if (all) for (const st of stations.values()) items.push({ at: st.at, st });
+  if (!items.length) { box.replaceChildren(Object.assign(document.createElement('p'), { className: 'note', textContent: 'まだありません（受信するには「受信開始」）' })); return; }
+  items.sort((a, b) => b.at - a.at);
+  const cell = (cls, text) => { const c = document.createElement('span'); c.className = cls; c.textContent = text; return c; };
+  box.replaceChildren(...items.slice(0, 150).map(({ e, st }) => {
+    if (st) {
+      const row = document.createElement('div');
+      row.className = 'msg st';
+      const icon = st.pos ? st.pos.emoji : st.status ? '💬' : st.msg ? '✉️' : '📍';
+      const body = cell('body', stationText(st));
+      const v = cell('mark via', st.via); v.style.color = 'var(--fg2)'; body.appendChild(v);
+      row.append(cell('t', st.t), cell('dir sym', icon), cell('call', st.call), body);
+      return row;
+    }
     const row = document.createElement('div');
     row.className = `msg ${e.dir}`;
-    const cell = (cls, text) => { const c = document.createElement('span'); c.className = cls; c.textContent = text; return c; };
     const body = cell('body', e.text);
     const marks = [];
     if (e.dir === 'to') {
@@ -582,8 +686,13 @@ async function rxBeforeStart() {
   busy = true; updateButtons();
   try {
     const bad = [];
+    await mainBand();
     if (!await retry(() => radio.setDuplex(0x10))) bad.push('シフト');
-    if (!await retry(() => radio.setFreq(APRS_HZ))) bad.push('周波数');
+    if (!await retry(() => radio.setFreq(APRS_HZ))) {
+      // 周波数が変えられないときはモードも変えない（IC-9700 でサブが 144 MHz 帯のときなど）
+      log(radio.isIc9700 ? IC9700_BAND : '周波数を 144.660 MHz にできませんでした（無線機を VFO にしてください）');
+      return;
+    }
     if (!await retry(() => radio.setMode(FM, 0x01, 0x01))) bad.push('モード（FM-D・FIL1）');
     log(bad.length ? `切り替えられなかったもの: ${bad.join('・')}（無線機を VFO にしてください）` : '144.660 MHz・FM-D・FIL1 に切り替えました');
   } finally { busy = false; updateButtons(); }
@@ -654,7 +763,8 @@ function init() {
   $('addr').value = load('addr', 'A4');
   $('addr').addEventListener('change', () => { $('addr').value = radioAddr().toString(16).toUpperCase(); save('addr', $('addr').value); });
   $('connBtn').addEventListener('click', connect);
-  $('demoBtn').addEventListener('click', connectDemo);
+  $('demoBtn').addEventListener('click', () => connectDemo());
+  $('demo9700Btn').addEventListener('click', () => connectDemo('9700', $('demoSub144').checked));
   $('freq').addEventListener('click', () => { if (radio.connected && !busy) refreshFreq(); });
 
   // 2. 音
@@ -666,7 +776,7 @@ function init() {
     $('devSel').value = devs.some((d) => d.id === audio.devId) ? audio.devId : '';
     log(`出力先 ${devs.length} 個`);
   });
-  $('devSel').addEventListener('change', () => { audio.devId = $('devSel').value; save('devId', audio.devId); });
+  $('devSel').addEventListener('change', () => { audio.devId = $('devSel').value; save(rigKey('devId'), audio.devId); });
   $('vol').value = load('vol', '50');
   const setVol = () => { $('volVal').textContent = `${$('vol').value}%`; audio.volume = Number($('vol').value) / 100; };
   setVol();
@@ -748,6 +858,9 @@ function init() {
   selfOpt();
   $('call').addEventListener('input', selfOpt);
   showTpls();
+  // 受信メッセージの表示（自分あてのみ／すべて）
+  $('talkView').value = load('talkView', 'mine') === 'all' ? 'all' : 'mine';
+  $('talkView').addEventListener('change', () => { save('talkView', $('talkView').value); showTalk(); });
   $('msgTestBtn').addEventListener('click', () => {
     if (!myCall()) { $('msgState').textContent = '基本設定にコールサインを入れてください'; return; }
     fillMessage(myCall(), `TEST ${new Date().toISOString().slice(11, 16).replace(':', '')}z`);

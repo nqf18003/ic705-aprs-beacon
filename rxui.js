@@ -14,15 +14,19 @@ async function rxListInputs() {
   } catch (e) { log(`マイクの許可がないので、名前が出ないことがあります（${e.name}）`); }
   const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
   const sel = $('rxDev');
-  const keep = load('rxDev', '');
+  // 無線機ごとに覚える（APRS のページは rigKey がある。IC-9700 は rxDev.9700）
+  const key = typeof rigKey === 'function' ? rigKey('rxDev') : 'rxDev';
+  const want9700 = typeof rigIs9700 === 'function' && rigIs9700();
+  const keep = load(key, '');
   sel.replaceChildren(new Option('既定の入力元', ''));
   for (const d of devs) {
     if (!d.deviceId || d.deviceId === 'default') continue;
     sel.appendChild(new Option(d.label || `（名前なし ${d.deviceId.slice(0, 6)}）`, d.deviceId));
   }
-  const usb = devs.find((d) => d.deviceId && d.deviceId !== 'default' && /usb/i.test(d.label) && !/^2-/.test(d.label.replace(/^[^(]*\(/, '')));
+  // IC-705 は番号なしの USB、IC-9700 は「2- USB Audio CODEC」（このパソコン）
+  const usb = devs.find((d) => d.deviceId && d.deviceId !== 'default' && /usb/i.test(d.label) && /^2-/.test(d.label.replace(/^[^(]*\(/, '')) === want9700);
   sel.value = devs.some((d) => d.deviceId === keep) ? keep : usb ? usb.deviceId : '';
-  if (!keep && usb) { save('rxDev', usb.deviceId); log(`入力元に「${usb.label}」を選びました（ちがえば選び直してください）`); }
+  if (!keep && usb) { save(key, usb.deviceId); log(`入力元に「${usb.label}」を選びました（ちがえば選び直してください）`); }
   log(`入力元 ${devs.length} 個`);
   // モニターの出し先（パソコンのスピーカーを選ぶ。IC-705 をつなぐと「いつもの出し先」が IC-705 になることがある）
   const outs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audiooutput');
@@ -58,6 +62,8 @@ function rxFrame(bytes) {
   rx.seen.set(key, now);
   rx.count++;
   $('rxCount').textContent = String(rx.count);
+  // ページに係があれば、すべてのパケットを渡す（APRS のページの「受信メッセージ」の「すべて」。2026-12-19）
+  if (typeof window.rxOnFrame === 'function') { try { window.rxOnFrame(p); } catch (e) { log(`受信したものを表に出せませんでした（${e.message}）`); } }
   const me = APRS.parseCall($('call').value);
   // iGate がネットから流したもの（}…）は、中の送り主と中身で見る（APRS2SOTA の返事など。2026-12-17）
   const tp = RX.parseThirdParty(p.info);
@@ -181,7 +187,7 @@ function rxDemo() {
 
 function rxInit() {
   $('rxListBtn').addEventListener('click', rxListInputs);
-  $('rxDev').addEventListener('change', () => save('rxDev', $('rxDev').value));
+  $('rxDev').addEventListener('change', () => save(typeof rigKey === 'function' ? rigKey('rxDev') : 'rxDev', $('rxDev').value));
   $('rxStartBtn').addEventListener('click', rxStart);
   $('rxStopBtn').addEventListener('click', () => rxStop(false));
   $('rxDemoBtn').addEventListener('click', rxDemo);
