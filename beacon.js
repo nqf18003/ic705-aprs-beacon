@@ -52,7 +52,7 @@ function connNote() {
   const demo = DEBUG ? '「デモ」は偽の無線機で、電波は出ません。' : '';
   if (!hasSerial && !hasUsb) return `この端末は USB の機器が使えません（Chrome・Edge で開いてください）。${DEBUG ? '「デモ」で動きだけ試せます。' : ''}`;
   if (useUsb()) return `IC-705 を選びます（Android は初めの 1 回だけ許可を聞かれます）。FT8TW など IC-705 を使うアプリは先に閉じてください。${demo}`;
-  return `一覧から IC-705 の「Serial Port A (CI-V)」（IC-9700 は番号の小さいほう。メインバンドを 144 MHz 帯に）を選びます。${demo}`;
+  return `2 つ表示されるときは番号の小さい方を選択してください。${demo}`;
 }
 
 async function connect() {

@@ -4,14 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IC-705 APRS</title>
-<link rel="stylesheet" href="style.css?v=2026-12-19-6">
+<link rel="stylesheet" href="style.css?v=2026-12-19-14">
 </head>
 <body>
 <main class="wide">
   <h1>IC-705 APRS</h1>
-  <p class="note">版 2026-12-19-6（古い版が出たら再読み込みしてください）</p>
-  <p class="note">IC-705 と USB ケーブル 1 本で、位置情報とメッセージを APRS・D-PRS で送信し、受信したメッセージに ack を返します。
-    <a href="index.html">音の試験ページ</a></p>
+  <p class="note">版 2026-12-19-14</p>
   <p class="note dbg"><b>デバッグ表示</b>（デモ・ログ・WAV 保存などを出しています）。<a href="beacon.html">ふだんのページへ</a></p>
   <div class="layout">
   <div class="colA">
@@ -93,8 +91,9 @@
   </details>
 
 
-  <section>
-    <h2>送信設定・受信設定</h2>
+  <!-- 送信設定・受信設定（1 つの欄）と受信メッセージも開け閉めできる（2026-12-19 ユーザーの希望。開け閉めは open.txrxSec・open.talkSec に覚える） -->
+  <details class="sec" id="txrxSec" open>
+    <summary><h2>送信設定・受信設定</h2></summary>
     <h3>送信設定</h3>
     <div class="row">
       <label for="vol">音量</label>
@@ -125,7 +124,7 @@
       </div>
       <p class="note">IC-705 は「USB(B)端子機能」を DVデータ、GPS TX Mode を OFF にします。</p>
     </div>
-    <label class="check"><input id="rxAck" type="checkbox" checked> 自分あてのメッセージに ack を返す（送信許可のときだけ）</label>
+    <label class="check"><input id="rxAck" type="checkbox" checked> 自分あてのメッセージに ack を返す（受信開始＆送信許可のときだけ）</label>
     <label class="check"><input id="txOk" type="checkbox"> 送信許可（周波数・出力・アンテナを確かめた）</label>
 
     <h3>受信設定</h3>
@@ -144,7 +143,7 @@
       <button id="rxSaveBtn" type="button">直前の 30 秒を保存（WAV）</button>
       <span class="note">解読数 <span id="rxCount">0</span></span>
     </div>
-  </section>
+  </details>
 
   <section class="dbg">
     <h2>受信ログ</h2>
@@ -204,14 +203,17 @@
       <span class="note" id="msgState">　</span>
     </div>
     <p class="note" id="testLinkRow" hidden><a id="testLink" href="#" target="_blank" rel="noopener">aprs.fi のメッセージ</a>（着くまで 1〜2 分）</p>
-    <h3>定型文</h3>
-    <div id="tpls" class="tpls"></div>
-    <p class="note">押すと Message に入り、「保存」で今の Message をその枠に覚えます（Message が空なら初めの文に戻します）。</p>
+    <!-- 定型文は別に開け閉めできる（2026-12-19 ユーザーの希望。2 列のとき受信メッセージの一覧を広く取れるように。開け閉めは open.tplBox に覚える） -->
+    <details class="sec sub" id="tplBox" open>
+      <summary><h3>定型文</h3></summary>
+      <div id="tpls" class="tpls"></div>
+      <p class="note">押すと Message に入り、「保存」で今の Message をその枠に覚えます（Message が空なら初めの文に戻します）。</p>
+    </details>
     <div class="row dbg"><button id="msgTestBtn" type="button">自分あての試しを入れる</button></div>
   </details>
 
-  <section>
-    <h2>受信メッセージ</h2>
+  <details class="sec talkSec" id="talkSec" open>
+    <summary><h2>受信メッセージ</h2></summary>
     <div class="row">
       <label for="talkView">表示</label>
       <select id="talkView">
@@ -221,18 +223,17 @@
     </div>
     <div id="talk" class="talk"><p class="note">まだありません（受信するには「受信開始」）</p></div>
     <p class="note">To = 送信したもの、From = 自分あて。✓届いた = 相手から ack を受信、↩ack = こちらから ack を送信。「すべて」では同じ局は最新の 1 行にまとめ、距離・方角は位置情報の緯度・経度から出します。</p>
-  </section>
+  </details>
 
   </aside>
   </div>
-  <p class="note nodbg"><a href="beacon.html?debug">デバッグ用ページ</a>（デモ・ログ・WAV 保存・実験の機能）</p>
 </main>
-<script src="aprs.js?v=2026-12-19-6"></script>
-<script src="radio.js?v=2026-12-19-6"></script>
-<script src="repeaters.js?v=2026-12-19-6"></script>
-<script src="aprsparse.js?v=2026-12-19-6"></script>
-<script src="beacon.js?v=2026-12-19-6"></script>
-<script src="rx.js?v=2026-12-19-6"></script>
-<script src="rxui.js?v=2026-12-19-6"></script>
+<script src="aprs.js?v=2026-12-19-14"></script>
+<script src="radio.js?v=2026-12-19-14"></script>
+<script src="repeaters.js?v=2026-12-19-14"></script>
+<script src="aprsparse.js?v=2026-12-19-14"></script>
+<script src="beacon.js?v=2026-12-19-14"></script>
+<script src="rx.js?v=2026-12-19-14"></script>
+<script src="rxui.js?v=2026-12-19-14"></script>
 </body>
 </html>

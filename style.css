@@ -54,15 +54,19 @@ fieldset.spot legend { padding: 0 4px; }
 @media (min-width: 900px) and (orientation: landscape) {
   main.wide { max-width: 1500px; }
   .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "a b" "c b"; grid-template-rows: auto 1fr; gap: 0 12px; align-items: start; }
+  /* 無線機の下の余白を 0 に（左の上と下は別の箱で、余白 12 px が重ならず 24 px になっていた。2026-12-19 ユーザーの指摘） */
   .colA { grid-area: a; }
+  .colA > :last-child { margin-bottom: 0; }
   .colC { grid-area: c; }
-  .side { grid-area: b; position: sticky; top: 0; max-height: 100vh; overflow: auto; }
+  /* 右の列も左と一緒にページ全体でスクロールする（2026-12-19 ユーザーの希望。版 -7〜-12 は右の列を画面に貼り付け、一覧だけスクロールしていた）。
+     受信メッセージの一覧は 1 列のときと同じ高さ（22em）で、中だけスクロールする */
+  .side { grid-area: b; }
 }
 /* デバッグ表示（beacon.html?debug）のときだけ出す部分（2026-12-17） */
 body:not(.debug) .dbg { display: none !important; }
 body.debug .nodbg { display: none !important; }
 .lastlog { margin: 12px 0 0; padding: 6px 10px; background: var(--card); border-radius: 8px; color: var(--fg2); font-size: 0.85rem; min-height: 1.5em; }
-section .lastlog { background: #111317; margin-top: 8px; overflow-wrap: anywhere; }
+section .lastlog, details.sec .lastlog { background: #111317; margin-top: 8px; overflow-wrap: anywhere; }
 /* 1〜3 は折り畳める（2026-12-17）。見出しを押すと開け閉めする */
 details.sec > summary { list-style: none; display: flex; align-items: center; gap: 6px; }
 details.sec > summary::-webkit-details-marker { display: none; }
@@ -70,6 +74,9 @@ details.sec > summary::before { content: '▶'; color: var(--accent); font-size:
 details.sec[open] > summary::before { transform: rotate(90deg); }
 details.sec > summary h2 { margin: 0; flex: 1; }
 details.sec[open] > summary { margin-bottom: 8px; }
+/* 中の開け閉め（メッセージ送信の中の定型文。2026-12-19） */
+details.sec.sub { background: none; padding: 0; margin: 14px 0 0; border-radius: 0; }
+details.sec > summary h3 { margin: 0; flex: 1; }
 /* APRS のページ（main.wide）は文字の大きさを 1 つにそろえる（2026-12-17 ユーザーの希望）。見出しは太字と色で見分ける */
 main.wide, main.wide h1, main.wide h2, main.wide h3, main.wide .note, main.wide .freq, main.wide .pkt, main.wide .log,
 main.wide .talk, main.wide .lastlog, main.wide .talk .mark, main.wide button, main.wide button.big, main.wide select, main.wide input,
