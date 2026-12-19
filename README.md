@@ -13,7 +13,7 @@ IC-705 には APRS の機能がないので、ページが APRS の音（1200 bp
 - パソコンの Chrome・Edge（Web Serial）
 - Android の Chrome（WebUSB）
 - Firefox・Safari・iPhone・iPad では使えません。
-- IC-9700 もパソコンでは使えます（APRS の送信・受信。D-PRS はまだ試していません）。Android の IC-9700 は APRS の送信を確かめました。D-PRS は試作です（DV データは送信設定の「USB で接続」で、CI-V と違うほうの口を選びます。本体は SET > Connectors の「USB (B)/DATA Function」を DV Data、「DV Data/GPS Out Baud Rate」を 9600 に）。
+- IC-9700 も使えます（APRS の送信と D-PRS の送信・レピーター応答はパソコン・Android とも、APRS の受信はパソコンで確かめました）。本体の設定は下の「IC-9700 で使うとき」を見てください。
 
 ## できること
 - **送信**: 位置情報やメッセージを APRS（144.660 MHz・FM-D）で送信します。D-STAR のレピーターを使う D-PRS でも送信できます。
@@ -37,7 +37,7 @@ IC-705 には APRS の機能がないので、ページが APRS の音（1200 bp
 1. IC-705 とパソコン（または Android）を USB ケーブルでつなぎます。
 2. 「無線機」の欄で **「接続」** を押します。
    - パソコン: COM ポートの一覧から **「IC-705 Serial Port A (CI-V)」** を選びます（2 つ表示されるときは番号の小さい方）。
-   - Android: IC-705 を選び、USB の使用を許可します。IC-9700（試作）は同じ名前が 2 つ出ることがあります。どちらかを選び、CI-V の返事がなければ案内に従ってもう一方を選びます。
+   - Android: IC-705 を選び、USB の使用を許可します。IC-9700 は同じ名前が 2 つ出ます。かっこの中に「IC-9700…」と出ているほうを選びます（違っていたら、何も送らずに案内が出ます）。
 3. 周波数が表示されれば接続できています。
 4. **出力（送信の音）**: パソコンでは「出力先の一覧」を押し、「スピーカー (USB Audio CODEC)」を選びます。Android は何も選ばなくても IC-705 に行きます。
 5. **入力（受信の音）**: 「入力元の一覧」を押し、IC-705 の USB の音（パソコンでは「マイク (USB Audio CODEC)」など）を選びます。マイクの使用の許可を聞かれたら許可してください。
@@ -83,11 +83,21 @@ IC-705 には APRS の機能がないので、ページが APRS の音（1200 bp
 - **定型文**: 5 つの枠。押すと Message に入り、「保存」で今の Message を覚えます。
 - APRS2SOTA に送ると、SOTAwatch にスポットを出したり、時刻（/time）を聞いたりできます（APRS2SOTA への登録が必要です）。
 
-## D-PRS で送信する（試験中）
-1. IC-705 の「USB(B)端子機能」を **DVデータ**、GPS の「GPS TX Mode」を **OFF** にします。
+## D-PRS で送信する
+1. IC-705 の「USB(B)端子機能」を **DVデータ**、GPS の「GPS TX Mode」を **OFF** にします（IC-9700 は下の「IC-9700 で使うとき」）。
 2. 送信設定の「方式」を D-PRS にし、「レピーター」の一覧から使うレピーターを選びます（「近いレピーターを探す」で、位置情報から近い順に選べます）。
-3. パソコンでは、「DV データ」の「COM に接続」で **「IC-705 Serial Port B」** を選びます。Android は「接続」のときに自動でつながります。
-4. 送信すると、レピーターに切り替えて送り、終わったら元に戻します。レピーターから応答があったかも表示します。
+3. パソコンでは、「DV データ」の「COM に接続」で **「IC-705 Serial Port B」** を選びます（IC-9700 は CI-V と違うほうの COM。2 つのうち番号の大きいほう）。Android は「接続」のときに自動でつながります（IC-9700 で初めてのときは「USB で接続」で、かっこの中が空のほうを選びます）。
+4. 送信すると、レピーターに切り替えて送り、終わったら元に戻します。レピーターから応答があったかも表示します（送信のあと最長 8 秒待ちます）。
+   - 「応答あり」は、レピーターまで電波が届いたという意味です。aprs.fi に載るかは、レピーターのゲートウェイしだいです。
+
+## IC-9700 で使うとき
+- 送信はメインバンドで行います。サブが 144 MHz 帯だと APRS を送信できないので、MAIN/SUB を入れ替えてください。
+- CI-V アドレスは A2 のままにします（ページが自動で A2 にします）。
+- D-PRS には、本体の SET > Connectors で次の設定が必要です:
+  - 「USB (B)/DATA Function」= **DV Data**
+  - 「DV Data/GPS Out Baud Rate」= **9600**
+- SET > DV/DD Set の「DV Data TX」は **PTT** にしてください（Auto だと、DV データの口に文字が届いただけで送信になることがあります）。
+- パソコンでは COM が 2 つ出ます。番号の小さいほうが CI-V、大きいほうが DV データです。
 
 ## うまくいかないとき
 - **受信を開始できない（NotAllowedError）**: アドレスバーの左のアイコンからマイクを許可します。Windows のマイクの設定で Chrome が止められていることもあります。
@@ -112,8 +122,8 @@ IC-705 には APRS の機能がないので、ページが APRS の音（1200 bp
 An experimental web page that sends and receives APRS with an Icom IC-705 over one USB cable. The IC-705 has no APRS function, so the page makes the 1200 bps APRS audio, sends it to the radio over USB audio, and decodes the received audio.
 Unofficial, not related to Icom. An amateur radio license is required.
 
-- Supported: Chrome / Edge on a PC (Web Serial), Chrome on Android (WebUSB). Also IC-9700 on a PC (APRS only); IC-9700 on Android is experimental.
-- Send position and messages by APRS (144.660 MHz FM-D) or D-PRS (D-STAR repeater, experimental).
+- Supported: Chrome / Edge on a PC (Web Serial), Chrome on Android (WebUSB). IC-9700 also works on both (APRS and D-PRS). For IC-9700 D-PRS set USB (B)/DATA Function = DV Data, DV Data/GPS Out Baud Rate = 9600, and DV Data TX = PTT.
+- Send position and messages by APRS (144.660 MHz FM-D) or D-PRS (D-STAR repeater; shows whether the repeater replied).
 - Receive: decodes 144.660 MHz and lists stations; replies ack automatically to messages for you.
 - Radio settings: DATA MOD = USB, USB MOD Level about 8%. On a PC, use Icom USB driver 1.91 or later and choose "IC-705 Serial Port A (CI-V)".
 - Add `?debug` to the URL for a demo radio (no RF).
