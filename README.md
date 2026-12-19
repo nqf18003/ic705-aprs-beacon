@@ -13,7 +13,7 @@ IC-705 には APRS の機能がないので、ページが APRS の音（1200 bp
 - パソコンの Chrome・Edge（Web Serial）
 - Android の Chrome（WebUSB）
 - Firefox・Safari・iPhone・iPad では使えません。
-- IC-9700 もパソコンでは使えます（APRS の送信・受信。D-PRS はまだ試していません）。
+- IC-9700 もパソコンでは使えます（APRS の送信・受信。D-PRS はまだ試していません）。Android の IC-9700 は試作です（APRS だけ。実機ではまだ試していません）。
 
 ## できること
 - **送信**: 位置情報やメッセージを APRS（144.660 MHz・FM-D）で送信します。D-STAR のレピーターを使う D-PRS でも送信できます。
@@ -37,7 +37,7 @@ IC-705 には APRS の機能がないので、ページが APRS の音（1200 bp
 1. IC-705 とパソコン（または Android）を USB ケーブルでつなぎます。
 2. 「無線機」の欄で **「接続」** を押します。
    - パソコン: COM ポートの一覧から **「IC-705 Serial Port A (CI-V)」** を選びます（2 つ表示されるときは番号の小さい方）。
-   - Android: IC-705 を選び、USB の使用を許可します。
+   - Android: IC-705 を選び、USB の使用を許可します。IC-9700（試作）は同じ名前が 2 つ出ることがあります。どちらかを選び、CI-V の返事がなければ案内に従ってもう一方を選びます。
 3. 周波数が表示されれば接続できています。
 4. **出力（送信の音）**: パソコンでは「出力先の一覧」を押し、「スピーカー (USB Audio CODEC)」を選びます。Android は何も選ばなくても IC-705 に行きます。
 5. **入力（受信の音）**: 「入力元の一覧」を押し、IC-705 の USB の音（パソコンでは「マイク (USB Audio CODEC)」など）を選びます。マイクの使用の許可を聞かれたら許可してください。
@@ -112,7 +112,7 @@ IC-705 には APRS の機能がないので、ページが APRS の音（1200 bp
 An experimental web page that sends and receives APRS with an Icom IC-705 over one USB cable. The IC-705 has no APRS function, so the page makes the 1200 bps APRS audio, sends it to the radio over USB audio, and decodes the received audio.
 Unofficial, not related to Icom. An amateur radio license is required.
 
-- Supported: Chrome / Edge on a PC (Web Serial), Chrome on Android (WebUSB). Also IC-9700 on a PC (APRS only).
+- Supported: Chrome / Edge on a PC (Web Serial), Chrome on Android (WebUSB). Also IC-9700 on a PC (APRS only); IC-9700 on Android is experimental.
 - Send position and messages by APRS (144.660 MHz FM-D) or D-PRS (D-STAR repeater, experimental).
 - Receive: decodes 144.660 MHz and lists stations; replies ack automatically to messages for you.
 - Radio settings: DATA MOD = USB, USB MOD Level about 8%. On a PC, use Icom USB driver 1.91 or later and choose "IC-705 Serial Port A (CI-V)".

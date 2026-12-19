@@ -51,7 +51,7 @@ function useUsb() {
 function connNote() {
   const demo = DEBUG ? '「デモ」は偽の無線機で、電波は出ません。' : '';
   if (!hasSerial && !hasUsb) return `この端末は USB の機器が使えません（Chrome・Edge で開いてください）。${DEBUG ? '「デモ」で動きだけ試せます。' : ''}`;
-  if (useUsb()) return `IC-705 を選びます（Android は初めの 1 回だけ許可を聞かれます）。FT8TW など IC-705 を使うアプリは先に閉じてください。${demo}`;
+  if (useUsb()) return `IC-705 か IC-9700 を選びます（Android は初めの 1 回だけ許可を聞かれます）。IC-9700 で同じ名前が 2 つ出たら、どちらかを選んでください（違っていたら選び直しを案内します）。FT8TW など無線機を使うアプリは先に閉じてください。${demo}`;
   return `2 つ表示されるときは番号の小さい方を選択してください。${demo}`;
 }
 
