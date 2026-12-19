@@ -2,6 +2,8 @@
 
 **▶ 使う（公開ページ）: https://nqf18003.github.io/ic705-aprs-beacon/**
 
+**▶ かんたん説明（図付き。受信と位置情報の送信だけ）: https://nqf18003.github.io/ic705-aprs-beacon/guide.html**
+
 [English is below](#ic-705-aprs-english)
 
 アイコム IC-705 に USB ケーブル 1 本でつなぎ、ブラウザーから APRS を送信・受信する実験的なウェブページです。インストールは要りません。
@@ -120,6 +122,8 @@ IC-705 には APRS の機能がないので、ページが APRS の音（1200 bp
 # IC-705 APRS (English)
 
 **▶ Open the page: https://nqf18003.github.io/ic705-aprs-beacon/** (Japanese / English: choose the language at the top right of the page; it follows your browser language at first)
+
+Quick start with pictures (in Japanese): https://nqf18003.github.io/ic705-aprs-beacon/guide.html
 
 An experimental web page that sends and receives APRS with an Icom IC-705 over one USB cable. The IC-705 has no APRS function, so the page makes the 1200 bps APRS audio, sends it to the radio over USB audio, and decodes the received audio.
 Unofficial, not related to Icom. An amateur radio license is required.

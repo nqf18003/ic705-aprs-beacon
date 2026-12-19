@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IC-705 APRS かんたん説明（受信・位置情報の送信）</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<!-- 最短の設定で ①APRS の受信 ②APRS の位置情報の送信と結果の確認 をする説明（2026-12-20 ユーザーの依頼。README から飛ぶ）。
+     図は guide/ の画面写真（デモの無線機で撮った。コールサインは例の JA1ABC、受信した局は架空、位置は東京駅の例）。 -->
+<style>
+  :root { --bg: #16181c; --card: #22252b; --fg: #e8eaed; --fg2: #a5abb5; --accent: #4f9cf9; --red: #ff5252; --ok: #4caf50; --line: #343840; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.75 system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 16px 16px 48px; }
+  h1 { font-size: 1.4rem; margin: 8px 0 4px; }
+  h2 { font-size: 1.15rem; margin: 40px 0 12px; padding-left: 10px; border-left: 4px solid var(--accent); }
+  h3 { font-size: 1rem; margin: 24px 0 8px; color: var(--fg); }
+  p { margin: 8px 0; }
+  a { color: var(--accent); }
+  .lead { color: var(--fg2); margin: 0 0 16px; }
+  .open { display: inline-block; margin: 8px 0 4px; padding: 10px 18px; border-radius: 8px; background: var(--accent); color: #fff; font-weight: bold; text-decoration: none; }
+  .toc { background: var(--card); border-radius: 10px; padding: 12px 16px; margin: 16px 0; }
+  .toc ol { margin: 4px 0; padding-left: 1.4em; }
+  ol.steps { padding-left: 0; list-style: none; counter-reset: s; }
+  ol.steps > li { position: relative; padding-left: 40px; margin: 10px 0; }
+  ol.steps > li::before { content: attr(data-n); position: absolute; left: 0; top: 2px; width: 28px; height: 28px; border-radius: 50%; background: var(--red); color: #fff; font-weight: bold; text-align: center; line-height: 28px; font-size: 0.95rem; }
+  ol.steps > li.plain::before { background: var(--line); }
+  figure { margin: 12px 0 20px; }
+  figure img { display: block; width: 100%; max-width: 660px; height: auto; border-radius: 10px; border: 1px solid var(--line); }
+  figcaption { color: var(--fg2); font-size: 0.875rem; margin-top: 4px; }
+  .box { background: var(--card); border-radius: 10px; padding: 12px 16px; margin: 12px 0; }
+  .box.warn { border-left: 4px solid #f0a030; }
+  .box.ok { border-left: 4px solid var(--ok); }
+  .box ul, .box ol { margin: 4px 0; padding-left: 1.3em; }
+  b.k { color: #fff; background: #3a3f48; border-radius: 4px; padding: 0 6px; font-weight: normal; white-space: nowrap; }
+  code { font-family: ui-monospace, Consolas, monospace; background: #2b2f36; border-radius: 4px; padding: 0 4px; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 0.95rem; }
+  th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 8px; vertical-align: top; }
+  th { color: var(--fg2); font-weight: normal; white-space: nowrap; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  input[type=text] { height: 2.5rem; padding: 0 10px; border-radius: 6px; border: 1px solid var(--line); background: #2b2f36; color: var(--fg); font: 1rem ui-monospace, Consolas, monospace; width: 12em; }
+  .diagram { width: 100%; max-width: 660px; height: auto; display: block; }
+  .small { color: var(--fg2); font-size: 0.875rem; }
+  footer { margin-top: 48px; color: var(--fg2); font-size: 0.875rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>IC-705 APRS かんたん説明</h1>
+  <p class="lead">いちばん少ない設定で、①APRS を受信する、②自分の位置情報を APRS で送信して届いたか確かめる、までを図で説明します。</p>
+  <a class="open" href="./" target="_blank" rel="noopener">IC-705 APRS のページを開く</a>
+
+  <div class="toc">
+    <b>この説明の流れ</b>
+    <ol>
+      <li><a href="#prep">準備（初めの 1 回だけ）</a></li>
+      <li><a href="#connect">つなぐ・コールサインを入れる</a></li>
+      <li><a href="#rx">① APRS を受信する</a></li>
+      <li><a href="#tx">② 位置情報を送信して、結果を確かめる</a></li>
+      <li><a href="#trouble">うまくいかないとき</a></li>
+    </ol>
+    <p class="small">ほかの設定（D-PRS・メッセージ・定型文・登録地点など）は使わなくてかまいません。初めの値のままで動きます。</p>
+  </div>
+
+  <!-- ===================================================== -->
+  <h2 id="prep">1. 準備（初めの 1 回だけ）</h2>
+
+  <svg class="diagram" viewBox="0 0 660 190" role="img" aria-label="スマホかパソコンと IC-705 を USB ケーブル 1 本でつなぐ図">
+    <defs>
+      <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a5abb5"/></marker>
+    </defs>
+    <!-- 端末 -->
+    <rect x="20" y="30" width="190" height="120" rx="12" fill="#22252b" stroke="#4f9cf9" stroke-width="2"/>
+    <text x="115" y="70" fill="#e8eaed" font-size="17" text-anchor="middle" font-weight="bold">スマホ・パソコン</text>
+    <text x="115" y="96" fill="#a5abb5" font-size="14" text-anchor="middle">Chrome / Edge で</text>
+    <text x="115" y="118" fill="#a5abb5" font-size="14" text-anchor="middle">このページを開く</text>
+    <!-- 無線機 -->
+    <rect x="450" y="30" width="190" height="120" rx="12" fill="#22252b" stroke="#4f9cf9" stroke-width="2"/>
+    <text x="545" y="70" fill="#e8eaed" font-size="17" text-anchor="middle" font-weight="bold">IC-705</text>
+    <text x="545" y="96" fill="#a5abb5" font-size="14" text-anchor="middle">アンテナ</text>
+    <text x="545" y="118" fill="#a5abb5" font-size="14" text-anchor="middle">（144 MHz 帯）</text>
+    <!-- ケーブル -->
+    <line x1="216" y1="70" x2="444" y2="70" stroke="#a5abb5" stroke-width="2" marker-end="url(#ar)"/>
+    <line x1="444" y1="110" x2="216" y2="110" stroke="#a5abb5" stroke-width="2" marker-end="url(#ar)"/>
+    <text x="330" y="60" fill="#e8eaed" font-size="14" text-anchor="middle">命令（CI-V）・送信の音</text>
+    <text x="330" y="130" fill="#e8eaed" font-size="14" text-anchor="middle">周波数・受信の音</text>
+    <text x="330" y="172" fill="#a5abb5" font-size="14" text-anchor="middle">USB ケーブル 1 本（TNC やアプリは要りません）</text>
+  </svg>
+
+  <div class="box">
+    <b>使えるもの</b>: パソコンの Chrome・Edge／Android の Chrome。iPhone・iPad・Firefox・Safari では使えません。
+  </div>
+
+  <h3>IC-705 本体の設定（2 つだけ）</h3>
+  <table>
+    <tr><th>MENU → SET → 外部端子 → MOD 入力 → DATA MOD</th><td><b>USB</b></td></tr>
+    <tr><th>同じ所の USB MOD Level（変調入力レベル）</th><td><b>8%</b>（IC-705 の入口はとても敏感なので、小さめにします）</td></tr>
+  </table>
+  <p class="small">CI-V アドレスは初めの A4 のまま、無線機は VFO モードにしておきます。</p>
+
+  <h3>端末の準備</h3>
+  <ul>
+    <li><b>パソコン</b>: アイコムの USB ドライバー（<b>版 1.91 以上</b>）を入れておきます。</li>
+    <li><b>Android</b>: <b>メディアの音量を最大</b>にします（小さいと電波に音が載りません）。</li>
+  </ul>
+
+  <!-- ===================================================== -->
+  <h2 id="connect">2. つなぐ・コールサインを入れる</h2>
+  <p>IC-705 と端末を USB ケーブルでつなぎ、ページを開きます。左上の「無線機」の欄で操作します。</p>
+  <figure>
+    <img src="guide/connect.png" width="658" height="623" alt="無線機の欄。1 接続ボタン、2 周波数の表示、3 出力先、4 入力元に印">
+    <figcaption>「無線機」の欄（パソコンの例）</figcaption>
+  </figure>
+  <ol class="steps">
+    <li data-n="1"><b class="k">接続</b> を押し、出てきた一覧から IC-705 を選びます。
+      <br><span class="small">パソコン: 「IC-705 Serial Port A (CI-V)」（2 つ出たら番号の小さいほう）。Android: IC-705 を選んで USB の使用を許可します。</span></li>
+    <li data-n="2">周波数が出れば、つながっています。</li>
+    <li data-n="3"><b>出力先</b>（送信の音）: パソコンは「出力先の一覧」を押して <b>スピーカー (USB Audio CODEC)</b> を選びます。<span class="small">Android は選ばなくてかまいません。</span></li>
+    <li data-n="4"><b>入力元</b>（受信の音）: 「入力元の一覧」を押して <b>マイク (USB Audio CODEC)</b> など IC-705 の USB の音を選びます。<span class="small">マイクの許可を聞かれたら「許可」。</span></li>
+  </ol>
+  <figure>
+    <img src="guide/basic.png" width="658" height="389" alt="基本設定の欄。5 コールサイン、6 SSID に印">
+    <figcaption>「基本設定」の欄（コールサインは例です）</figcaption>
+  </figure>
+  <ol class="steps">
+    <li data-n="5"><b>コールサイン</b>を入れます（SSID は付けない。例 <code>JA1ABC</code>）。</li>
+    <li data-n="6"><b>SSID</b> を選びます。歩き・ハンディ機なら <b>-7</b>、車なら <b>-9</b>。</li>
+  </ol>
+  <p class="small">経路（WIDE1-1）・記号・コメント・TXDELAY は初めの値のままでかまいません。設定はこの端末に覚えるので、次からは「接続」を押すだけです。</p>
+
+  <!-- ===================================================== -->
+  <h2 id="rx">3. ① APRS を受信する</h2>
+  <figure>
+    <img src="guide/rx-start.png" width="622" height="213" alt="受信設定。1 受信開始ボタンに印">
+    <figcaption>「送信設定・受信設定」の欄の下のほう</figcaption>
+  </figure>
+  <ol class="steps">
+    <li data-n="1"><b class="k">受信開始</b> を押します。IC-705 が自動で <b>144.660 MHz・FM-D</b> に切り替わり、待ち受けます。
+      <br><span class="small">「入力レベル」のバーが動けば、音が入っています（APRS の音はスケルチに関係なく USB に流れます）。</span></li>
+  </ol>
+  <figure>
+    <img src="guide/rx-list.png" width="658" height="459" alt="受信メッセージの欄。2 表示をすべてに、3 受信した局の一覧に印">
+    <figcaption>受信した局の一覧（局は架空の例です）</figcaption>
+  </figure>
+  <ol class="steps">
+    <li data-n="2">右の「受信メッセージ」の <b>表示</b> を <b>すべて</b> にします。</li>
+    <li data-n="3">受信した局が 1 局 1 行で出ます。種類（🔁 デジピーター・🌡️ 気象局・🚗 車 など）、自分からの距離と方角、どこを通って来たか、が分かります。</li>
+  </ol>
+  <div class="box ok">
+    APRS は数分〜数十分おきに送る局が多いので、<b>しばらく待つ</b>と出てきます。距離と方角は「位置情報」の緯度・経度から計算します。
+  </div>
+
+  <!-- ===================================================== -->
+  <h2 id="tx">4. ② 位置情報を送信して、結果を確かめる</h2>
+  <div class="box warn">
+    電波が出ます。周波数（144.660 MHz）・出力・アンテナを確かめてから行ってください。アマチュア無線の免許が必要です。
+  </div>
+  <figure>
+    <img src="guide/position.png" width="658" height="322" alt="位置情報の欄。1 取得元、2 位置情報を取得、4 送信ボタン、5 送信しましたの表示に印">
+    <figcaption>右上の「位置情報」の欄（位置は東京駅の例です）</figcaption>
+  </figure>
+  <ol class="steps">
+    <li data-n="1"><b>取得元</b>を選びます。<b>この端末の GPS</b>（スマホなど）か、<b>無線機の GPS（IC-705）</b>。<span class="small">手で入れるなら「下の緯度・経度」。</span></li>
+    <li data-n="2"><b class="k">位置情報を取得</b> を押すと、緯度・経度が入ります。</li>
+  </ol>
+  <figure>
+    <img src="guide/tx-ok.png" width="622" height="314" alt="送信設定。3 送信許可のチェックに印">
+    <figcaption>「送信設定・受信設定」の欄（ほかは初めの値のまま）</figcaption>
+  </figure>
+  <ol class="steps">
+    <li data-n="3"><b>送信許可</b>にチェックします（チェックがないと送信しません）。</li>
+    <li data-n="4">「位置情報」の欄に戻り、<b class="k">送信</b> を押します。IC-705 が 144.660 MHz・FM-D に切り替わって送信し、終わると元の周波数・モードに戻ります。</li>
+    <li data-n="5"><b>送信しました</b> と出れば、電波は出ています。</li>
+  </ol>
+
+  <h3>届いたかを確かめる</h3>
+  <p>近くの iGate（電波を受けてインターネットに流す局）が受けると、1〜2 分で aprs.fi の地図に出ます。</p>
+  <div class="box">
+    <div class="row">
+      <label for="call">コールサイン-SSID</label>
+      <input id="call" type="text" placeholder="例 JA1ABC-7" autocapitalize="characters" spellcheck="false" maxlength="9">
+      <a id="aprsfi" href="https://aprs.fi/" target="_blank" rel="noopener">aprs.fi で自分の位置を見る</a>
+    </div>
+    <p class="small">aprs.fi のページを開くだけです。このページからはどこにも何も送りません（入れた文字はこの端末の中だけで使います）。</p>
+  </div>
+  <ul>
+    <li><b>aprs.fi に出た</b>: 成功です。aprs.fi の局の情報で、どの iGate・デジピーターを通ったか（経路）も見られます。</li>
+    <li><b>出ない</b>: 近くに iGate がないか、届いていない見込みです。見晴らしのよい所で、もう一度送信してみてください。そばに APRS の受信機（TH-D75 など）があれば、電波が出ているかをそちらで確かめられます。</li>
+    <li>デジピーターが中継すると、自分の送信が少しあとに 144.660 MHz で聞こえることがあります（受信中なら IC-705 でも分かります）。</li>
+  </ul>
+  <p class="small">同じ内容を短い間に続けて送ると、aprs.fi では 1 回分にまとめられることがあります。続けて送るときは 1 分ほどあけてください。</p>
+
+  <!-- ===================================================== -->
+  <h2 id="trouble">5. うまくいかないとき</h2>
+  <table>
+    <tr><th>周波数が出ない</th><td>WSJT-X などほかのソフトが COM ポートを使っていないか確かめ、閉じてから「接続」。パソコンはアイコムの USB ドライバー 1.91 以上に。</td></tr>
+    <tr><th>受信を開始できない</th><td>アドレスバーの左のアイコンから「マイク」を許可して再読み込み。Windows の「設定 → プライバシーとセキュリティ → マイク」も確かめます。</td></tr>
+    <tr><th>入力レベルが動かない</th><td>「入力元の一覧」で IC-705 の USB の音（USB Audio CODEC）を選び直します。</td></tr>
+    <tr><th>電波は出るのに音が載らない</th><td>出力先が USB Audio CODEC か、DATA MOD が USB か、端末の音量（Android はメディアの音量）が最大かを確かめます。パソコンで USB を抜き差ししたあとは Chrome の再起動が要ることがあります。</td></tr>
+    <tr><th>古い画面が出る</th><td>ページを再読み込みします。ページの上に版の番号が出ています。</td></tr>
+  </table>
+
+  <footer>
+    <p>ほかの機能（D-PRS・メッセージ・定型文・登録地点・IC-9700・海外の APRS 周波数）は <a href="https://github.com/nqf18003/ic705-aprs-beacon#readme">説明書（README）</a> にあります。</p>
+    <p>アイコムとは関係のない、個人が作った非公式のページです。送信は自分の責任で行ってください。</p>
+  </footer>
+</main>
+<script>
+// aprs.fi へのリンク。IC-705 APRS のページで入れたコールサイン（この端末のブラウザーに覚えたもの）があれば初めに入れる
+(function () {
+  const input = document.getElementById('call'), link = document.getElementById('aprsfi');
+  try { const c = localStorage.getItem('ic705beacon.call'); if (c) input.value = c; } catch (e) { /* 無視 */ }
+  const update = () => {
+    const c = input.value.trim().toUpperCase();
+    link.href = /^[A-Z0-9]{3,6}(-([0-9]|1[0-5]))?$/.test(c) ? `https://aprs.fi/#!call=a%2F${encodeURIComponent(c)}` : 'https://aprs.fi/';
+  };
+  input.addEventListener('input', update);
+  update();
+})();
+</script>
+</body>
+</html>
