@@ -583,13 +583,18 @@ const REP_MARK = { ok: 'レピーター応答あり', same: 'レピーター応�
 // 2026-12-19: 1.5 秒で 1 回だけ読んでいたのを、0.5 秒ごとに読み直して最長 5 秒待つ形に（ユーザーの希望。IC-9700 は返事が遅いかもしれないため）。
 // 応答あり（ok）になったらすぐやめる。5 秒たっても ok でなければ、最後に読んだもので決める
 const REP_WAIT_MS = 5000, REP_POLL_MS = 500;
+// 前と同じ中身（same）でも、待っている間に受信の状態（20 02 02）が「信号あり」「声を受信中」になれば今回の返事と見る（2026-12-19。
+// 同じレピーターに続けて送ると、返事の記録が毎回同じ中身になり見分けられないため。IC-9700 で「前と同じ」が出た）
 async function checkRepeaterReply(before) {
   const me = APRS.parseCall($('call').value);
   const start = Date.now();
-  let r = null;
+  let r = null, sawSig = false;
   await sleep(1000);   // 送信が終わり切って、返事が届き始めるまで
   for (;;) {
+    const st = await radio.read([0x20, 0x02, 0x02], 600);
+    if (st && st.length && (st[0] & 0x50)) sawSig = true;
     r = judgeRepeaterReply(await radio.read([0x20, 0x00, 0x02], 900), before, me);
+    if (r.mark === 'same' && sawSig) r = { mark: 'ok', text: `レピーター ${r.from} から応答がありました（記録は前と同じ中身ですが、送信のあと信号を受けました）` };
     if (r.mark === 'ok' || Date.now() - start >= REP_WAIT_MS) break;
     await sleep(REP_POLL_MS);
   }
@@ -601,11 +606,11 @@ function judgeRepeaterReply(b, before, me) {
   const t = (from, n) => (b ? civText(b.slice(from, from + n)).trim() : '');
   // IC-9700 は受けたコールサインを空白（20）で返し、レピーターの返事が読めない（2026-12-19 実機。aprs.fi には載った）
   const blank = b && b.length >= 38 && b.slice(2).every((x) => x === 0x20 || x === 0x00);
-  if (radio.isIc9700 && (!b || b.length < 38 || blank)) return { mark: 'unknown', text: 'IC-9700 ではレピーターの返事が読めません。届いたかは aprs.fi などで確かめてください' };
+  if (radio.isIc9700 && (!b || b.length < 38 || blank)) return { mark: 'unknown', text: 'IC-9700 はレピーターの返事をまだ記録していません（空白のまま）。届いたかは aprs.fi などで確かめてください' };
   if (!b || b.length < 38) return { mark: 'none', text: 'レピーターの返事を読めませんでした' };
   if (b.slice(2).every((x) => x === 0xFF)) return { mark: 'none', text: 'レピーターの返事はありません' };
   if (!me || t(14, 8).split(/\s+/)[0] !== me.call) return { mark: 'none', text: `レピーターの返事はありません（最後に受けたのは ${t(2, 8)} から ${t(14, 8)} あて）` };
-  if (before && before.length === b.length && before.every((x, i) => x === b[i])) return { mark: 'same', text: `レピーターの返事は前と同じ中身です（${t(2, 8)}。今回届いたかは分かりません）` };
+  if (before && before.length === b.length && before.every((x, i) => x === b[i])) return { mark: 'same', from: t(2, 8), text: `レピーターの返事は前と同じ中身です（${t(2, 8)}。今回届いたかは分かりません）` };
   return { mark: 'ok', text: `レピーター ${t(2, 8)} から応答がありました（${DV_FLAG2[b[1] & 7]}）` };
 }
 
