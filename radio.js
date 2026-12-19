@@ -79,6 +79,10 @@ const Radio = (() => {
   const USB_VENDORS = [0x0C26, 0x10C4];
   const usbShared = { dev: null, users: 0, pickNext: false };
   const isCp210x = (dev) => dev.vendorId === 0x10C4;
+  // IC-9700 の 2 つの口は USB の製造番号の末尾で分かれる（Windows で見た: …_A = CI-V（COM9）、…_B = DV データ（COM10）。2026-12-19）。
+  // 'A' / 'B'、分からなければ null。B（DV データ）に CI-V の命令を書くと、本体の DV Data TX が Auto のとき電波が出る（2026-12-20 Android で起きた）ので、
+  // 口は書き込まずにこれで見分ける。製造番号そのものは画面にもログにも出さない
+  const cpSide = (dev) => { const m = /[_-]([AB])$/i.exec((dev && dev.serialNumber) || ''); return m ? m[1].toUpperCase() : null; };
   class UsbSerial {
     // own: 分け合わない別の機器（IC-9700 の DV データの口が別の CP210x のとき）
     constructor(port, log, own) { this.port = port; this.log = log || (() => {}); this.own = own || null; this.dev = null; this.isOpen = false; this.counted = false; }
@@ -86,7 +90,8 @@ const Radio = (() => {
     // 許可済みでつながっている機器（IC-705 を先に）
     static async known() {
       const all = (await navigator.usb.getDevices()).filter((d) => USB_VENDORS.includes(d.vendorId));
-      return all.sort((x, y) => (isCp210x(x) ? 1 : 0) - (isCp210x(y) ? 1 : 0));
+      const rank = (d) => (!isCp210x(d) ? 0 : cpSide(d) === 'A' ? 1 : 2);
+      return all.sort((x, y) => rank(x) - rank(y));
     }
     static pick() { return navigator.usb.requestDevice({ filters: USB_VENDORS.map((v) => ({ vendorId: v })) }); }
     static async prepare(dev) {
@@ -142,9 +147,10 @@ const Radio = (() => {
           const ven = (request, value, data) => dev.controlTransferOut({ requestType: 'vendor', recipient: 'interface', request, value, index: this.dataIfc }, data);
           const b = new ArrayBuffer(4); new DataView(b).setUint32(0, baud, true);
           await ven(0x00, 0x0001);      // IFC_ENABLE（口を開く）
+          await ven(0x07, 0x0300);      // SET_MHS DTR・RTS をオフ（USB SEND などで送信にならないように。開いてすぐ）
           await ven(0x1E, 0, b);        // SET_BAUDRATE
           await ven(0x03, 0x0800);      // SET_LINE_CTL 8N1
-          await ven(0x07, 0x0300);      // SET_MHS DTR・RTS をオフ（USB SEND などで送信にならないように）
+          await ven(0x07, 0x0300);      // SET_MHS もう一度
         } else {
           const lc = new ArrayBuffer(7); const v = new DataView(lc);
           v.setUint32(0, baud, true); v.setUint8(4, 0); v.setUint8(5, 0); v.setUint8(6, 8);
@@ -204,8 +210,17 @@ const Radio = (() => {
     // （CP210x が 2 つ見えるとき、もう一方は CI-V でない見込み。返事がなければ次の「接続」で選び直してもらう）
     async openUsb(baud) {
       let devs = usbShared.pickNext ? [] : await UsbSerial.known();
-      if (!devs.length) devs = [await UsbSerial.pick()];
+      const picked = !devs.length;
+      if (picked) devs = [await UsbSerial.pick()];
       usbShared.pickNext = false;
+      // IC-9700 は A（CI-V）の口だけ使う。B（DV データ）や見分けられない口には何も書かない
+      if (picked && isCp210x(devs[0]) && cpSide(devs[0]) !== 'A') {
+        usbShared.pickNext = true;
+        throw new Error(cpSide(devs[0]) === 'B'
+          ? 'それは IC-9700 の DV データの口です。もう一度「接続」を押して、もう一方を選んでください'
+          : 'この USB 機器が IC-9700 の CI-V の口か分かりません（安全のため、確かめの命令も送りません）。もう一方があればそちらを選んでください');
+      }
+      devs = devs.filter((d) => !isCp210x(d) || cpSide(d) === 'A');
       let err = null;
       for (const dev of devs) {
         const u = new UsbSerial(0, this.log);
@@ -221,20 +236,20 @@ const Radio = (() => {
         this.isIc9700 = isCp210x(dev);
         this.writer = { write: (bytes) => u.write(bytes), releaseLock() {} };
         if (!this.isIc9700) return;
-        // IC-9700: 周波数を読めたら CI-V の口（アドレスは A2。ほかにしていたらそれも）
+        // IC-9700（A の口）: 周波数を読んで確かめる（アドレスは A2。ほかにしていたらそれも）
         const keep = this.addr;
         let ok = false;
         for (const a of new Set([0xA2, keep])) { this.addr = a; if (await this.readFreq() != null) { ok = true; break; } }
         this.addr = keep;
         if (ok) return;
-        this.log('この USB の口は CI-V の返事がありません');
+        this.log('IC-9700 の CI-V の口ですが、返事がありません');
         this.writer = null; this.usb = null;
         await u.close();
       }
       usbShared.pickNext = true;
       if (err) throw err;
-      throw new Error('IC-9700 から CI-V の返事がありません。もう一度「接続」を押して、もう一方の口（同じ名前が 2 つ出たら、さっきと違うほう）を選んでください。'
-        + '本体の電源と CI-V アドレス（A2）も確かめてください');
+      throw new Error(devs.length ? 'IC-9700 から CI-V の返事がありません。本体の電源と CI-V アドレス（A2）を確かめて、もう一度「接続」を押してください'
+        : 'IC-9700 の CI-V の口が許可されていません。もう一度「接続」を押して、IC-9700 の口を選んでください（同じ名前が 2 つ出たら、違っていたら案内します）');
     }
 
     async openSerial(baud) {
@@ -424,12 +439,13 @@ const Radio = (() => {
         this.usb = null;
         const civ = usbShared.dev;
         if (!e.noPort || !civ || !isCp210x(civ)) throw e;
-        let dev = (await UsbSerial.known()).find((d) => isCp210x(d) && d !== civ);
+        // DV データは製造番号の末尾が B の口だけ（A は CI-V）
+        let dev = (await UsbSerial.known()).find((d) => isCp210x(d) && d !== civ && cpSide(d) === 'B');
         if (!dev) {
           if (!pick) throw new Error('IC-9700 の DV データは別の USB の口です。「USB で接続」を押して、CI-V と違うほう（同じ名前のもう一方）を選んでください');
           dev = await UsbSerial.pick();
-          if (dev === civ) throw new Error('それは CI-V の口です。もう一度「USB で接続」を押して、もう一方を選んでください');
-          if (!isCp210x(dev)) throw new Error('IC-9700 の口（CI-V と同じ名前のもう一方）を選んでください');
+          if (dev === civ || cpSide(dev) === 'A') throw new Error('それは CI-V の口です。もう一度「USB で接続」を押して、もう一方を選んでください');
+          if (!isCp210x(dev) || cpSide(dev) !== 'B') throw new Error('IC-9700 の DV データの口か分かりません。CI-V と同じ名前のもう一方を選んでください');
         }
         u = new UsbSerial(0, this.log, dev);
         this.usb = u;
