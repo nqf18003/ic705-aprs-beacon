@@ -383,6 +383,8 @@ async function restoreTune(saved) {
   for (let round = 0; round < 2; round++) {
     bad = [];
     if (saved.dup != null && !await retry(() => radio.setDuplex(saved.dup))) bad.push('シフト');
+    // IC-9700 はシフトが読めないので、元の値が分からない。APRS の 144.660 はシンプレックスなのでシフトなしに戻す（確かめはできない）
+    if (saved.dup == null && radio.isIc9700 && !await retry(() => radio.setDuplex(0x10))) bad.push('シフト');
     if (!await retry(() => radio.setMode(...saved.mode.slice(0, 3)))) bad.push('モード');
     if (!await retry(() => radio.setFreq(saved.hz))) bad.push('周波数');
     if (saved.off != null && saved.off !== 5_000_000 && !await retry(() => radio.setOffset(saved.off))) bad.push('送信のずれ');
@@ -507,7 +509,7 @@ async function transmit(p, note) {
 // D-PRS: 送信して、頭（ヘッダー）が出たあとに文を DV データへ流し、載り切るまで待って受信へ
 async function transmitDprs(p, note) {
   lastRep = null;
-  if (radio.isIc9700) log('IC-9700 の D-PRS はまだ試していません（DV データの COM ポート・本体の設定が IC-705 と違うかもしれません）');
+  if (radio.isIc9700 && !dvPort.isUsb && !dvPort.demo) log('IC-9700 の D-PRS はパソコンではまだ試していません（DV データの COM は 2 つ目・9600 bps。本体は USB (B)/DATA Function を DV Data に）');
   // 送信の前に「最後に受けた DV のコールサイン」を読んでおく（あとで変わったかで、今回の返事かを見分ける）
   const before = await radio.read([0x20, 0x00, 0x02], 900);
   txStart();
@@ -571,16 +573,19 @@ async function readRepeaterReply() {
 // D-PRS を送信したあと、レピーターの返事（IC-705 の画面に出るもの）を CI-V の 20 00 02 で読んで、届いたかを決める（2026-12-17）
 // 2026-12-16 実機: JP3YIN に送ると 送り主 JP3YIN A・あて先 = 自分・旗 00 02（No reply）が返り、APRS2SOTA まで届いた。
 // 20 00 02 は「最後に受けたもの」なので、送信の前と同じ中身なら今回の返事か分からない（同じ局に続けて送ると同じ中身になる）。
-// 返す値 { mark: 'ok' | 'same' | 'none', text }
+// 返す値 { mark: 'ok' | 'same' | 'none' | 'unknown', text }
 let lastRep = null;
-const REP_MARK = { ok: 'レピーター応答あり', same: 'レピーター応答（前と同じ・不確か）', none: 'レピーター応答なし' };
+const REP_MARK = { ok: 'レピーター応答あり', same: 'レピーター応答（前と同じ・不確か）', none: 'レピーター応答なし', unknown: 'レピーター応答は分かりません' };
 async function checkRepeaterReply(before) {
   await sleep(1500);   // 返事が届くまで
   const b = await radio.read([0x20, 0x00, 0x02], 900);
   const t = (from, n) => (b ? civText(b.slice(from, from + n)).trim() : '');
   const me = APRS.parseCall($('call').value);
   let r;
-  if (!b || b.length < 38) r = { mark: 'none', text: 'レピーターの返事を読めませんでした' };
+  // IC-9700 は受けたコールサインを空白（20）で返し、レピーターの返事が読めない（2026-12-19 実機。aprs.fi には載った）
+  const blank = b && b.length >= 38 && b.slice(2).every((x) => x === 0x20 || x === 0x00);
+  if (radio.isIc9700 && (!b || b.length < 38 || blank)) r = { mark: 'unknown', text: 'IC-9700 ではレピーターの返事が読めません。届いたかは aprs.fi などで確かめてください' };
+  else if (!b || b.length < 38) r = { mark: 'none', text: 'レピーターの返事を読めませんでした' };
   else if (b.slice(2).every((x) => x === 0xFF)) r = { mark: 'none', text: 'レピーターの返事はありません' };
   else if (!me || t(14, 8).split(/\s+/)[0] !== me.call) r = { mark: 'none', text: `レピーターの返事はありません（最後に受けたのは ${t(2, 8)} から ${t(14, 8)} あて）` };
   else if (before && before.length === b.length && before.every((x, i) => x === b[i])) r = { mark: 'same', text: `レピーターの返事は前と同じ中身です（${t(2, 8)}。今回届いたかは分かりません）` };
@@ -690,7 +695,7 @@ function showTalk() {
       if (e.acked) marks.push(['✓届いた', '']);
       else if (e.rej) marks.push(['×断られた', 'ng']);
       if (e.via) marks.push([e.via, 'via']);
-      if (e.rep) marks.push([REP_MARK[e.rep], e.rep === 'ok' ? '' : 'ng']);
+      if (e.rep) marks.push([REP_MARK[e.rep], e.rep === 'ok' || e.rep === 'unknown' ? '' : 'ng']);
     } else {
       if (e.replied) marks.push(['↩ack', '']);
       if (e.igate) marks.push([`${e.igate} 経由`, 'via']);

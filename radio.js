@@ -363,7 +363,8 @@ const Radio = (() => {
     setMode(mode, data, fil) { return this.cmdOk([0x26, 0x00, mode, data, fil]); }
     setModeOnly(mode) { return this.cmdOk([0x06, mode]); }
     // 0F: 10=シンプレックス・11=マイナス・12=プラス
-    async readDuplex() { const b = await this.read([0x0F]); return b && b.length ? b[0] : null; }
+    // IC-9700 は 0F を読むといつも 00 を返す（2026-12-19 実機。シフトなしでも DUP+ のあとでも）→ 分からない（null）として扱う
+    async readDuplex() { const b = await this.read([0x0F]); if (!b || !b.length) return null; return this.isIc9700 && b[0] === 0x00 ? null : b[0]; }
     setDuplex(v) { return this.cmdOk([0x0F, v]); }
     // 1C 00: 送信中なら true・受信中なら false・分からなければ null（144.660 に固定するとき、手で送信中なら触らないため。2026-12-19）
     async readTx() { const b = await this.read([0x1C, 0x00]); return b && b.length ? b[0] === 0x01 : null; }
@@ -493,7 +494,7 @@ const Radio = (() => {
       else if (c[0] === 0x26 && c.length === 2) this.reply([0x26, 0x00, ...this.mode]);
       else if (c[0] === 0x26) { this.mode = c.slice(2, 5); this.reply([0xFB]); }
       else if (c[0] === 0x06) { this.mode = [c[1], 0x00, 0x01]; this.reply([0xFB]); }
-      else if (c[0] === 0x0F && c.length === 1) this.reply([0x0F, this.dup]);
+      else if (c[0] === 0x0F && c.length === 1) this.reply([0x0F, this.is9700 ? 0x00 : this.dup]);   // IC-9700 の実機はいつも 00
       else if (c[0] === 0x0F) { this.dup = c[1]; this.reply([0xFB]); }
       else if (c[0] === 0x0C) this.reply([0x0C, ...this.offset]);
       else if (c[0] === 0x0D) { this.offset = c.slice(1, 4); this.reply([0xFB]); }
@@ -516,7 +517,8 @@ const Radio = (() => {
       else if (c[0] === 0x20 && c.length === 3 && c[2] === 0x02) {
         // 受けた DV の情報（IC-705 CI-V リファレンスの並び。中身はそれらしいもの）
         const a = (s) => [...s].map((x) => x.charCodeAt(0));
-        const data = c[1] === 0x00 ? (this.dvHeard ? [0x00, 0x02, ...a('JP3YIN A'), ...a('    '), ...a('JA1ABC  '), ...a('JP3YIN A'), ...a('JP3YIN A')] : [0x00, 0x00, ...new Array(36).fill(0xFF)])
+        // IC-9700 の実機は空白で返す（2026-12-19）
+        const data = c[1] === 0x00 && this.is9700 ? [0x00, 0x00, ...new Array(36).fill(0x20)] : c[1] === 0x00 ? (this.dvHeard ? [0x00, 0x02, ...a('JP3YIN A'), ...a('    '), ...a('JA1ABC  '), ...a('JP3YIN A'), ...a('JP3YIN A')] : [0x00, 0x00, ...new Array(36).fill(0xFF)])
           : c[1] === 0x01 ? [...a('DEMO REPLY          '), ...a('JP3YIN B'), ...a('    ')] : [0x20];
         this.reply([0x20, c[1], 0x02, ...data]);
       }
