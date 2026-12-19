@@ -13,7 +13,7 @@ IC-705 には APRS の機能がないので、ページが APRS の音（1200 bp
 - パソコンの Chrome・Edge（Web Serial）
 - Android の Chrome（WebUSB）
 - Firefox・Safari・iPhone・iPad では使えません。
-- IC-9700 もパソコンでは使えます（APRS の送信・受信。D-PRS はまだ試していません）。Android の IC-9700 は APRS の送信を確かめました。D-PRS は試作です（DV データは送信設定の「USB で接続」で、CI-V と違うほうの口を選びます）。
+- IC-9700 もパソコンでは使えます（APRS の送信・受信。D-PRS はまだ試していません）。Android の IC-9700 は APRS の送信を確かめました。D-PRS は試作です（DV データは送信設定の「USB で接続」で、CI-V と違うほうの口を選びます。本体は SET > Connectors の「USB (B)/DATA Function」を DV Data、「DV Data/GPS Out Baud Rate」を 9600 に）。
 
 ## できること
 - **送信**: 位置情報やメッセージを APRS（144.660 MHz・FM-D）で送信します。D-STAR のレピーターを使う D-PRS でも送信できます。

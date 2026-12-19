@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IC-705 APRS</title>
-<link rel="stylesheet" href="style.css?v=2026-12-19-26">
+<link rel="stylesheet" href="style.css?v=2026-12-19-27">
 </head>
 <body>
 <main class="wide">
   <h1>IC-705 APRS</h1>
-  <p class="note">版 2026-12-19-26</p>
+  <p class="note">版 2026-12-19-27</p>
   <p class="note dbg"><b>デバッグ表示</b>（デモ・ログ・WAV 保存などを出しています）。<a href="./">ふだんのページへ</a></p>
   <div class="layout">
   <div class="colA">
@@ -151,7 +151,7 @@
         <label>DV データ</label>
         <div class="row"><button id="dvBtn" type="button">COM に接続</button><span id="dvNote" class="note">IC-705 の「Serial Port B」（今は COM17）を選びます</span></div>
       </div>
-      <p class="note">IC-705 は「USB(B)端子機能」を DVデータ、GPS TX Mode を OFF にします。</p>
+      <p class="note">IC-705 は「USB(B)端子機能」を DVデータ、GPS TX Mode を OFF にします。IC-9700 は SET &gt; Connectors の「USB (B)/DATA Function」を DV Data、「DV Data/GPS Out Baud Rate」を 9600 にします。</p>
     </div>
     <label class="check"><input id="rxAck" type="checkbox" checked> 自分あてのメッセージに ack を返す（受信開始＆送信許可のときだけ）</label>
     <label class="check"><input id="txOk" type="checkbox"> 送信許可（周波数・出力・アンテナを確かめた）</label>
@@ -266,12 +266,12 @@
   </aside>
   </div>
 </main>
-<script src="aprs.js?v=2026-12-19-26"></script>
-<script src="radio.js?v=2026-12-19-26"></script>
-<script src="repeaters.js?v=2026-12-19-26"></script>
-<script src="aprsparse.js?v=2026-12-19-26"></script>
-<script src="beacon.js?v=2026-12-19-26"></script>
-<script src="rx.js?v=2026-12-19-26"></script>
-<script src="rxui.js?v=2026-12-19-26"></script>
+<script src="aprs.js?v=2026-12-19-27"></script>
+<script src="radio.js?v=2026-12-19-27"></script>
+<script src="repeaters.js?v=2026-12-19-27"></script>
+<script src="aprsparse.js?v=2026-12-19-27"></script>
+<script src="beacon.js?v=2026-12-19-27"></script>
+<script src="rx.js?v=2026-12-19-27"></script>
+<script src="rxui.js?v=2026-12-19-27"></script>
 </body>
 </html>

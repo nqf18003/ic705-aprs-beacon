@@ -64,7 +64,7 @@ async function connect() {
       log('USB（WebUSB）で CI-V に接続しました');
       // DV データ（USB(B)）も同じ機器なので、続けてつなぐ（選ぶ画面は出ない）
       if (!dvPort.connected) {
-        try { await dvPort.openUsb(baud); log('USB（WebUSB）で DV データにも接続しました'); }
+        try { await dvPort.openUsb(dvBaud()); log(`USB（WebUSB）で DV データにも接続しました${radio.isIc9700 ? `（${dvBaud()} bps）` : ''}`); }
         catch (e) { log(`DV データには接続できませんでした（${e.message}）。APRS は送信できます`); }
         setDvUi();
       }
@@ -136,6 +136,11 @@ async function refreshFreq() {
   $('freq').textContent = `${(hz / 1e6).toFixed(6).replace(/(\d{3})(\d{3})$/, '$1.$2')} MHz`;
   $('freqNote').textContent = hz === 144_660_000 ? 'APRS の周波数です' : '注意: APRS の 144.660 MHz ではありません';
 }
+
+// DV データの口の速さ。IC-705 は USB の中だけなので CI-V と同じでよい。
+// IC-9700 は CP210x が本当にその速さで本体とやり取りするので、本体の「DV Data/GPS Out Baud Rate」（4800/9600）に合わせる → 9600（2026-12-19）
+const IC9700_DV_BAUD = 9600;
+function dvBaud() { return radio.isIc9700 ? IC9700_DV_BAUD : Number($('baud').value); }
 
 function setDvUi() {
   $('dvBtn').textContent = dvPort.connected ? '切断' : (useUsb() ? 'USB で接続' : 'COM に接続');
@@ -981,8 +986,8 @@ function init() {
   $('dvBtn').addEventListener('click', async () => {
     if (dvPort.connected) { await dvPort.close(); return; }
     try {
-      if (useUsb()) await dvPort.openUsb(Number($('baud').value), true);
-      else await dvPort.open(Number($('baud').value));
+      if (useUsb()) await dvPort.openUsb(dvBaud(), true);
+      else await dvPort.open(dvBaud());
       log('DV データの COM に接続しました');
     } catch (e) { log(`DV データの COM に接続できませんでした（${e.message}）`); await dvPort.close(); }
     setDvUi();
