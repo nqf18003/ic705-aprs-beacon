@@ -51,8 +51,10 @@ function useUsb() {
 function connNote() {
   const demo = DEBUG ? '「デモ」は偽の無線機で、電波は出ません。' : '';
   if (!hasSerial && !hasUsb) return `この端末は USB の機器が使えません（Chrome・Edge で開いてください）。${DEBUG ? '「デモ」で動きだけ試せます。' : ''}`;
-  if (useUsb()) return `IC-705 か IC-9700 を選びます（Android は初めの 1 回だけ許可を聞かれます）。IC-9700 で同じ名前が 2 つ出たら、どちらかを選んでください（違っていたら選び直しを案内します）。FT8TW など無線機を使うアプリは先に閉じてください。${demo}`;
-  return `2 つ表示されるときは番号の小さい方を選択してください。${demo}`;
+  // 2026-12-20 ユーザーの指摘: 「IC-705 か IC-9700 を選びます」は、どちらかに決めなければならないと読める → 一覧で自分の無線機を選ぶ、と書く
+  const same = '速度・CI-V アドレスはふつうそのままでかまいません（アドレスは IC-705 なら A4、IC-9700 なら A2 に自動で合わせます）。';
+  if (useUsb()) return `「接続」を押すと出る一覧から、USB でつないだ無線機を選びます（IC-705・IC-9700 のどちらでも使えます。許可を聞かれるのは初めの 1 回だけ）。IC-9700 は同じ名前が 2 つ出ます。どちらを選んでも、違っていれば選び直しを案内します。FT8TW など無線機を使うアプリは先に閉じてください。${same}${demo}`;
+  return `「接続」を押すと出る一覧から、無線機の COM ポートを選びます（IC-705・IC-9700 のどちらでも使えます）。同じ無線機が 2 つ出るときは、番号の小さいほう（CI-V）を選びます。${same}${demo}`;
 }
 
 async function connect() {
@@ -72,6 +74,9 @@ async function connect() {
       await radio.openSerial(baud);
     }
     if (radio.isIc9700 && $('addr').value.toUpperCase() === 'A4') { $('addr').value = 'A2'; log('IC-9700 なので CI-V アドレスを A2 にしました'); }
+    // 逆も（2026-12-20。IC-9700 で使ったあと A2 が残ったまま IC-705 をつなぐと返事がないため）
+    else if (!radio.isIc9700 && $('addr').value.toUpperCase() === 'A2') { $('addr').value = 'A4'; log('IC-705 なので CI-V アドレスを A4 にしました'); }
+    save('addr', $('addr').value.toUpperCase());
     radio.addr = radioAddr();
     setDvUi();
     log(`接続しました（${$('baud').value} bps・アドレス ${$('addr').value.toUpperCase()}）`);
@@ -146,7 +151,7 @@ function setDvUi() {
   $('dvBtn').textContent = dvPort.connected ? '切断' : (useUsb() ? 'USB で接続' : 'COM に接続');
   $('dvNote').textContent = dvPort.demo ? 'デモ（電波は出ません）' : dvPort.isUsb ? 'USB で接続中' : dvPort.connected ? '接続中'
     : useUsb() ? (radio.isIc9700 ? 'IC-9700 は「USB で接続」を押して、CI-V と違うほう（同じ名前のもう一方）を選びます' : '「接続」で自動で接続します（接続されなければ押してください）')
-    : radio.isIc9700 ? 'IC-9700 の 2 つ目の COM（番号の大きいほう）を選びます' : 'IC-705 の「Serial Port B」（今は COM17）を選びます';
+    : radio.isIc9700 ? 'IC-9700 の 2 つ目の COM（番号の大きいほう）を選びます' : 'IC-705 の「Serial Port B」（CI-V とは別の、番号の大きいほうの COM）を選びます';
 }
 
 function setConnUi(on) {

@@ -77,14 +77,54 @@ details.sec[open] > summary { margin-bottom: 8px; }
 /* 中の開け閉め（メッセージ送信の中の定型文。2026-12-19） */
 details.sec.sub { background: none; padding: 0; margin: 14px 0 0; border-radius: 0; }
 details.sec > summary h3 { margin: 0; flex: 1; }
-/* APRS のページ（main.wide）は文字の大きさを 1 つにそろえる（2026-12-17 ユーザーの希望）。見出しは太字と色で見分ける */
-main.wide, main.wide h1, main.wide h2, main.wide h3, main.wide .note, main.wide .freq, main.wide .pkt, main.wide .log,
-main.wide .talk, main.wide .lastlog, main.wide .talk .mark, main.wide button, main.wide button.big, main.wide select, main.wide input,
-main.wide label, main.wide code, main.wide summary { font-size: 1rem; }
-main.wide h1, main.wide h2, main.wide h3 { font-weight: bold; }
-main.wide h3 { margin-top: 14px; }
+/* ---- APRS のページ（main.wide）の見た目の決まり（2026-12-20 ユーザーの希望: 役割ごとに文字・余白・大きさをそろえる。
+   前は 2026-12-17 の希望で文字をすべて 1rem にしていた。音の試験・usbcheck のページは前のまま） ----
+   文字: ページ名 1.25rem／欄の見出し 1.0625rem／小見出し 0.9375rem（薄い色）／ラベル・入力・ボタン・一覧 1rem／説明・ログ 0.875rem（薄い色）
+   等幅の字: 打った文字そのものを見るところ（コールサイン・アドレス・コメント・緯度経度・To・Message・定型文・周波数・受信メッセージのコールと本文・ログ）
+   高さ: 入力欄・一覧・ボタンはどれも 2.5rem（40 px）。余白は 4・8・12・16 px の 4 つだけ。ラベルの幅は 6.5em でそろえる */
+main.wide { --ctl-h: 2.5rem; --mono: ui-monospace, "Cascadia Mono", Consolas, "BIZ UDGothic", monospace; }
+main.wide h1 { font-size: 1.25rem; font-weight: bold; margin: 4px 0 0; }
+main.wide h1 + .note { margin: 0 0 4px; }
+main.wide h2 { font-size: 1.0625rem; font-weight: bold; }
+main.wide h3 { font-size: 0.9375rem; font-weight: bold; color: var(--fg2); margin: 16px 0 8px; }
+main.wide details.sec > summary h2, main.wide details.sec > summary h3 { margin: 0; }
+main.wide label, main.wide button, main.wide select, main.wide input, main.wide summary, main.wide .talk, main.wide code { font-size: 1rem; }
+main.wide .note, main.wide .lastlog, main.wide .pkt, main.wide .log, main.wide .talk .mark { font-size: 0.875rem; }
+main.wide .note { line-height: 1.6; margin: 8px 0; }
+main.wide .row .note, main.wide .grid .note { margin: 0; }
+/* 欄（カード）と中の並び */
+main.wide section, main.wide details.sec:not(.sub) { padding: 16px; margin: 12px 0; }
+main.wide details.sec[open] > summary { margin-bottom: 12px; }
+main.wide details.sec.sub { margin: 16px 0 0; }
+main.wide details.sec.sub[open] > summary { margin-bottom: 8px; }
+main.wide .row { gap: 8px; margin: 8px 0; }
+main.wide .grid { grid-template-columns: 6.5em minmax(0, 1fr); gap: 8px 12px; }
+main.wide .grid > .row { margin: 0; }
+/* 入力欄・一覧・ボタンは同じ高さ */
+main.wide button, main.wide select, main.wide input[type=text] { height: var(--ctl-h); padding: 0 12px; line-height: 1.2; }
+main.wide button { min-width: 4.5em; white-space: nowrap; }
+main.wide select { padding-right: 8px; }
+main.wide #addr { width: 4em; text-align: center; }
+main.wide #via, main.wide #devSel, main.wide #rxDev, main.wide #rxOut, main.wide #talkView { flex: 1 1 8em; min-width: 0; }
+main.wide input[type=range] { flex: 1 1 8em; max-width: 20em; accent-color: var(--accent); }
+main.wide meter { flex: 1 1 6em; max-width: 12em; height: 1rem; }
+/* チェックボックスは大きく、文が折り返しても頭がそろうように */
+main.wide label.check { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0; line-height: 1.5; }
+main.wide input[type=checkbox] { flex: none; width: 1.15rem; height: 1.15rem; margin: 0.18rem 0 0; accent-color: var(--accent); }
+/* 等幅の字 */
+main.wide #callBase, main.wide #addr, main.wide #comment, main.wide #lat, main.wide #lon, main.wide #msgTo, main.wide #msgText,
+main.wide .tplUse, main.wide .talk .call, main.wide .talk .body, main.wide .pkt, main.wide .log { font-family: var(--mono); }
+main.wide .talk .st .body { font-family: inherit; }
+main.wide ::placeholder { font-family: system-ui, sans-serif; color: #7d838c; }
+/* 周波数は大きく読みやすく。送信の状態（#state）はふつうの文字 */
+main.wide #freq { font-size: 1.25rem; font-weight: bold; font-family: var(--mono); }
+main.wide #state { font-size: 1rem; }
+main.wide .lastlog { line-height: 1.6; }
+main.wide section .lastlog, main.wide details.sec .lastlog { margin: 8px 0 0; padding: 8px 12px; }
+main.wide .talk { padding: 8px 12px; }
+main.wide .talk .msg { padding: 4px 0; }
 /* 定型文の枠（2026-12-17） */
-.tpls .tpl { margin: 4px 0; flex-wrap: nowrap; }
+.tpls .tpl { margin: 8px 0; flex-wrap: nowrap; }
 .tpls .tplUse { flex: 1; min-width: 0; text-align: left; font-family: ui-monospace, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* 位置情報: 取得元＋ボタン、緯度＋経度を 1 行に（2026-12-19） */
 .posRow { flex-wrap: nowrap; }
@@ -92,3 +132,14 @@ main.wide h3 { margin-top: 14px; }
 .posRow > button { flex: none; white-space: nowrap; }
 /* 知らせがないときは、その行の空きを作らない */
 #posNote:empty, .grid > span:has(+ #posNote:empty) { display: none; }
+/* 行の頭のラベルも .grid と同じ幅にして、縦の線をそろえる（.grid の列の間 12 px に合わせて右に 4 px 足す） */
+main.wide .row > label:first-child:not(.check) { flex: 0 0 6.5em; margin-right: 4px; }
+/* 登録地点の枠は地点の名前（ふつうの文）なので等幅にしない */
+main.wide #places .tplUse { font-family: inherit; }
+/* スマホの幅では欄の内側の余白を 12 px に（入力欄を広く取る） */
+@media (max-width: 480px) {
+  main.wide section, main.wide details.sec:not(.sub) { padding: 12px; }
+  /* 位置情報の 1 行（取得元＋ボタン、緯度＋経度）は狭いと読めないので折り返す */
+  main.wide .posRow { flex-wrap: wrap; }
+  main.wide .posRow > select, main.wide .posRow > input { flex: 1 1 100%; }
+}

@@ -9,12 +9,12 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="theme-color" content="#16181c">
-<link rel="stylesheet" href="style.css?v=2026-12-20-1">
+<link rel="stylesheet" href="style.css?v=2026-12-20-2">
 </head>
 <body>
 <main class="wide">
   <h1>IC-705 APRS</h1>
-  <p class="note">版 2026-12-20-1</p>
+  <p class="note">版 2026-12-20-2</p>
   <p class="note dbg"><b>デバッグ表示</b>（デモ・ログ・WAV 保存などを出しています）。<a href="./">ふだんのページへ</a></p>
   <div class="layout">
   <div class="colA">
@@ -56,7 +56,7 @@
       <button id="rxListBtn" type="button">入力元の一覧</button>
       <select id="rxDev" aria-label="入力元"><option value="">既定の入力元</option></select>
     </div>
-    <p class="note">入力元は IC-705 の USB の音を選びます。</p>
+    <p class="note">出力先・入力元には、無線機の USB の音（名前は「USB Audio CODEC」）を選びます。名前が出ないときは「出力先の一覧」「入力元の一覧」を押します。Android では出力先は既定のままで無線機へ出ます。</p>
     <div class="dbg">
       <div class="row">
         <label class="check"><input id="rxMon" type="checkbox"> モニター（受信の音をこの端末で鳴らす）</label>
@@ -127,7 +127,7 @@
       <input id="vol" type="range" min="1" max="100" value="50">
       <span id="volVal">50%</span>
     </div>
-    <p class="note">おすすめは IC-705 の USB MOD Level 8%・音量 50%・端末の音量（Android はメディアの音量）最大です。</p>
+    <p class="note">おすすめ: IC-705 本体の「USB MOD Level」を 8%、上の音量を 50%、パソコン・スマホの音量（Android はメディアの音量）を最大にします。</p>
     <div class="grid">
       <label for="kind">方式</label>
       <select id="kind">
@@ -142,7 +142,7 @@
         <option value="off">切り替えない（無線機の今の設定のまま）</option>
       </select>
     </div>
-    <p class="note">無線機は VFO にします。固定のときも、D-PRS を送るときだけレピーターに切り替えて、送ったら 144.660 MHz に戻します。</p>
+    <p class="note">無線機は VFO モードにしておきます。「固定」でも、D-PRS を送るときだけレピーターに切り替え、送信後に 144.660 MHz に戻します。</p>
     <div id="dprsBox" hidden>
       <div class="grid">
         <label for="rep">レピーター</label>
@@ -151,18 +151,18 @@
         <div>
           <div class="row"><button id="nearBtn" type="button">近いレピーターを探す</button></div>
           <label class="check dbg"><input id="repAck" type="checkbox"> 送信後にレピーターの返事をくわしく読む（実験。動作ログに 16 進で出す）</label>
-          <p class="note" id="repNear">送信のあと、レピーターの応答を読んで「レピーター応答あり／なし」を出します（元に戻すのが約 2 秒遅れます）。</p>
+          <p class="note" id="repNear">送信のあと、レピーターから応答があったかを表示します（そのぶん元の周波数に戻るのが数秒遅れます）。</p>
         </div>
         <label>DV データ</label>
-        <div class="row"><button id="dvBtn" type="button">COM に接続</button><span id="dvNote" class="note">IC-705 の「Serial Port B」（今は COM17）を選びます</span></div>
+        <div class="row"><button id="dvBtn" type="button">COM に接続</button><span id="dvNote" class="note">IC-705 の「Serial Port B」（CI-V とは別の、番号の大きいほうの COM）を選びます</span></div>
       </div>
-      <p class="note">IC-705 は「USB(B)端子機能」を DVデータ、GPS TX Mode を OFF にします。IC-9700 は SET &gt; Connectors の「USB (B)/DATA Function」を DV Data、「DV Data/GPS Out Baud Rate」を 9600 にします。</p>
+      <p class="note">D-PRS には本体の設定が要ります。IC-705 は「USB(B)端子機能」を DVデータ、GPS TX Mode を OFF にします。IC-9700 は SET &gt; Connectors の「USB (B)/DATA Function」を DV Data、「DV Data/GPS Out Baud Rate」を 9600 にします。</p>
     </div>
-    <label class="check"><input id="rxAck" type="checkbox" checked> 自分あてのメッセージに ack を返す（受信開始＆送信許可のときだけ）</label>
+    <label class="check"><input id="rxAck" type="checkbox" checked> 自分あてのメッセージに ack（受け取りの知らせ）を返す（受信中で、送信許可にチェックがあるときだけ）</label>
     <label class="check"><input id="txOk" type="checkbox"> 送信許可（周波数・出力・アンテナを確かめた）</label>
 
     <h3>受信設定</h3>
-    <p class="note">「受信開始」を押すと、IC-705 を 144.660 MHz・FM-D・FIL1（送信と同じ）に切り替えて待ち受けます。</p>
+    <p class="note">「受信開始」を押すと、無線機を 144.660 MHz・FM-D・FIL1（送信と同じ）に切り替えて待ち受けます。</p>
     <div class="row">
       <button id="rxStartBtn" type="button">受信開始</button>
       <button id="rxStopBtn" type="button">受信停止</button>
@@ -223,7 +223,7 @@
     <details class="sec sub" id="placeBox" open>
       <summary><h3>登録地点</h3></summary>
       <div id="places" class="tpls"></div>
-      <p class="note">押すと緯度・経度に入り、取得元が「下の緯度・経度」になります。「保存」で今の緯度・経度に名前を付けてその枠に覚えます（緯度・経度が空なら枠を空けます）。この端末のブラウザーだけに保存します。</p>
+      <p class="note">枠を押すと、その地点の緯度・経度が入ります（取得元も「下の緯度・経度」になります）。「保存」で、今の緯度・経度に名前を付けてその枠に覚えます（緯度・経度が空のときは枠を空にします）。保存先はこの端末のブラウザーだけです。</p>
     </details>
     <div class="row">
       <button id="nowBtn" type="button" class="tx" disabled>送信</button>
@@ -250,7 +250,7 @@
     <details class="sec sub" id="tplBox" open>
       <summary><h3>定型文</h3></summary>
       <div id="tpls" class="tpls"></div>
-      <p class="note">押すと Message に入り、「保存」で今の Message をその枠に覚えます（Message が空なら初めの文に戻します）。</p>
+      <p class="note">枠を押すと、その文が Message に入ります。「保存」で今の Message をその枠に覚えます（Message が空のときは初めの見本の文に戻します）。</p>
     </details>
     <div class="row dbg"><button id="msgTestBtn" type="button">自分あての試しを入れる</button></div>
   </details>
@@ -265,18 +265,18 @@
       </select>
     </div>
     <div id="talk" class="talk"><p class="note">まだありません（受信するには「受信開始」）</p></div>
-    <p class="note">To = 送信したもの、From = 自分あて。✓届いた = 相手から ack を受信、↩ack = こちらから ack を送信。「すべて」では同じ局は最新の 1 行にまとめ、距離・方角は位置情報の緯度・経度から出します。</p>
+    <p class="note">To＝自分が送ったメッセージ、From＝自分あてに届いたメッセージ。✓届いた＝相手から受け取りの知らせ（ack）が来た、↩ack＝こちらから ack を返した。「すべて」では同じ局は最新の 1 行にまとめ、距離・方角は位置情報の緯度・経度から出します。</p>
   </details>
 
   </aside>
   </div>
 </main>
-<script src="aprs.js?v=2026-12-20-1"></script>
-<script src="radio.js?v=2026-12-20-1"></script>
-<script src="repeaters.js?v=2026-12-20-1"></script>
-<script src="aprsparse.js?v=2026-12-20-1"></script>
-<script src="beacon.js?v=2026-12-20-1"></script>
-<script src="rx.js?v=2026-12-20-1"></script>
-<script src="rxui.js?v=2026-12-20-1"></script>
+<script src="aprs.js?v=2026-12-20-2"></script>
+<script src="radio.js?v=2026-12-20-2"></script>
+<script src="repeaters.js?v=2026-12-20-2"></script>
+<script src="aprsparse.js?v=2026-12-20-2"></script>
+<script src="beacon.js?v=2026-12-20-2"></script>
+<script src="rx.js?v=2026-12-20-2"></script>
+<script src="rxui.js?v=2026-12-20-2"></script>
 </body>
 </html>
