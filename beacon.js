@@ -1078,3 +1078,8 @@ function init() {
 }
 
 init();
+
+// インストール・オフライン対応（sw.js）。このページのファイルを端末に取っておくだけで、外へは何も送らない。
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('sw.js').catch((e) => console.warn('sw:', e));
+}
