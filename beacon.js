@@ -344,8 +344,12 @@ async function tuneFor(dprs) {
   await mainBand();
   const saved = { hz: await radio.readFreq(), mode: await radio.readMode(), dup: await radio.readDuplex() };
   if (dprs) { saved.off = await radio.readOffset(); saved.calls = await radio.readDvCalls(); }
+  // シフトが読めないと元に戻すときにシフトだけ戻さず、確かめもしない → DUP が残る（IC-705 の DUP の件の候補。2026-12-19）。
+  // IC-705 は読み直し、それでも読めなければ切り替えない。IC-9700 はいつも読めない（00）ので、戻すときシフトなしにする（restoreTune）
+  for (let i = 0; i < 2 && saved.dup == null && !radio.isIc9700; i++) { await sleep(300); saved.dup = await radio.readDuplex(); }
   rigNote('送る前', saved.hz, saved.mode, saved.dup);
   if (saved.hz == null || !saved.mode) return { err: '今の周波数・モードが読めないので、切り替えずにやめました' };
+  if (saved.dup == null && !radio.isIc9700) return { err: '今のシフト（DUP）が読めないので、切り替えずにやめました（もう一度送ってください）' };
   const fail = (what) => ({ err: `${what}を変えられませんでした（無線機を VFO にしてください）`, restore: saved });
   if (!dprs) {
     if (saved.dup !== 0x10 && !await retry(() => radio.setDuplex(0x10))) return fail('シフト');
@@ -576,22 +580,33 @@ async function readRepeaterReply() {
 // 返す値 { mark: 'ok' | 'same' | 'none' | 'unknown', text }
 let lastRep = null;
 const REP_MARK = { ok: 'レピーター応答あり', same: 'レピーター応答（前と同じ・不確か）', none: 'レピーター応答なし', unknown: 'レピーター応答は分かりません' };
+// 2026-12-19: 1.5 秒で 1 回だけ読んでいたのを、0.5 秒ごとに読み直して最長 5 秒待つ形に（ユーザーの希望。IC-9700 は返事が遅いかもしれないため）。
+// 応答あり（ok）になったらすぐやめる。5 秒たっても ok でなければ、最後に読んだもので決める
+const REP_WAIT_MS = 5000, REP_POLL_MS = 500;
 async function checkRepeaterReply(before) {
-  await sleep(1500);   // 返事が届くまで
-  const b = await radio.read([0x20, 0x00, 0x02], 900);
-  const t = (from, n) => (b ? civText(b.slice(from, from + n)).trim() : '');
   const me = APRS.parseCall($('call').value);
-  let r;
-  // IC-9700 は受けたコールサインを空白（20）で返し、レピーターの返事が読めない（2026-12-19 実機。aprs.fi には載った）
-  const blank = b && b.length >= 38 && b.slice(2).every((x) => x === 0x20 || x === 0x00);
-  if (radio.isIc9700 && (!b || b.length < 38 || blank)) r = { mark: 'unknown', text: 'IC-9700 ではレピーターの返事が読めません。届いたかは aprs.fi などで確かめてください' };
-  else if (!b || b.length < 38) r = { mark: 'none', text: 'レピーターの返事を読めませんでした' };
-  else if (b.slice(2).every((x) => x === 0xFF)) r = { mark: 'none', text: 'レピーターの返事はありません' };
-  else if (!me || t(14, 8).split(/\s+/)[0] !== me.call) r = { mark: 'none', text: `レピーターの返事はありません（最後に受けたのは ${t(2, 8)} から ${t(14, 8)} あて）` };
-  else if (before && before.length === b.length && before.every((x, i) => x === b[i])) r = { mark: 'same', text: `レピーターの返事は前と同じ中身です（${t(2, 8)}。今回届いたかは分かりません）` };
-  else r = { mark: 'ok', text: `レピーター ${t(2, 8)} から応答がありました（${DV_FLAG2[b[1] & 7]}）` };
+  const start = Date.now();
+  let r = null;
+  await sleep(1000);   // 送信が終わり切って、返事が届き始めるまで
+  for (;;) {
+    r = judgeRepeaterReply(await radio.read([0x20, 0x00, 0x02], 900), before, me);
+    if (r.mark === 'ok' || Date.now() - start >= REP_WAIT_MS) break;
+    await sleep(REP_POLL_MS);
+  }
+  r.text += `（${((Date.now() - start) / 1000).toFixed(1)} 秒）`;
   log(r.text);
   return r;
+}
+function judgeRepeaterReply(b, before, me) {
+  const t = (from, n) => (b ? civText(b.slice(from, from + n)).trim() : '');
+  // IC-9700 は受けたコールサインを空白（20）で返し、レピーターの返事が読めない（2026-12-19 実機。aprs.fi には載った）
+  const blank = b && b.length >= 38 && b.slice(2).every((x) => x === 0x20 || x === 0x00);
+  if (radio.isIc9700 && (!b || b.length < 38 || blank)) return { mark: 'unknown', text: 'IC-9700 ではレピーターの返事が読めません。届いたかは aprs.fi などで確かめてください' };
+  if (!b || b.length < 38) return { mark: 'none', text: 'レピーターの返事を読めませんでした' };
+  if (b.slice(2).every((x) => x === 0xFF)) return { mark: 'none', text: 'レピーターの返事はありません' };
+  if (!me || t(14, 8).split(/\s+/)[0] !== me.call) return { mark: 'none', text: `レピーターの返事はありません（最後に受けたのは ${t(2, 8)} から ${t(14, 8)} あて）` };
+  if (before && before.length === b.length && before.every((x, i) => x === b[i])) return { mark: 'same', text: `レピーターの返事は前と同じ中身です（${t(2, 8)}。今回届いたかは分かりません）` };
+  return { mark: 'ok', text: `レピーター ${t(2, 8)} から応答がありました（${DV_FLAG2[b[1] & 7]}）` };
 }
 
 function showState() {
