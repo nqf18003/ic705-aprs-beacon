@@ -585,20 +585,22 @@ const REP_MARK = { ok: 'レピーター応答あり', same: 'レピーター応�
 const REP_WAIT_MS = 5000, REP_POLL_MS = 500;
 // 前と同じ中身（same）でも、待っている間に受信の状態（20 02 02）が「信号あり」「声を受信中」になれば今回の返事と見る（2026-12-19。
 // 同じレピーターに続けて送ると、返事の記録が毎回同じ中身になり見分けられないため。IC-9700 で「前と同じ」が出た）
+// 2026-12-19 実機（IC-9700）: 送信を止めて 1 秒後から読んだら、5 秒の間ずっと 00（信号なし）だった → 返事は送信を止めた直後に短く来て終わる。
+// 初めの 3 秒は待たずに 0.15 秒ごと（状態とコールサインの記録）、そのあと 0.5 秒ごと
+const REP_FAST_MS = 3000, REP_FAST_POLL_MS = 150;
 async function checkRepeaterReply(before) {
   const me = APRS.parseCall($('call').value);
   const start = Date.now();
-  let r = null, sawSig = false;
-  await sleep(1000);   // 送信が終わり切って、返事が届き始めるまで
+  let r = null, sawSig = false, sigAt = null;
   for (;;) {
-    const st = await radio.read([0x20, 0x02, 0x02], 600);
-    if (st && st.length && (st[0] & 0x50)) sawSig = true;
-    r = judgeRepeaterReply(await radio.read([0x20, 0x00, 0x02], 900), before, me);
-    if (r.mark === 'same' && sawSig) r = { mark: 'ok', text: `レピーター ${r.from} から応答がありました（記録は前と同じ中身ですが、送信のあと信号を受けました）` };
+    const st = await radio.read([0x20, 0x02, 0x02], 400);
+    if (st && st.length && (st[0] & 0x50) && !sawSig) { sawSig = true; sigAt = Date.now() - start; }
+    r = judgeRepeaterReply(await radio.read([0x20, 0x00, 0x02], 600), before, me);
+    if (r.mark === 'same' && sawSig) r = { mark: 'ok', text: `レピーター ${r.from} から応答がありました（記録は前と同じ中身ですが、送信のあと ${(sigAt / 1000).toFixed(1)} 秒で信号を受けました）` };
     if (r.mark === 'ok' || Date.now() - start >= REP_WAIT_MS) break;
-    await sleep(REP_POLL_MS);
+    await sleep(Date.now() - start < REP_FAST_MS ? REP_FAST_POLL_MS : REP_POLL_MS);
   }
-  r.text += `（${((Date.now() - start) / 1000).toFixed(1)} 秒）`;
+  r.text += `（${((Date.now() - start) / 1000).toFixed(1)} 秒${sawSig ? '' : '・信号は見ませんでした'}）`;
   log(r.text);
   return r;
 }

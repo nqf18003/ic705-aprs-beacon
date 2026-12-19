@@ -520,8 +520,8 @@ const Radio = (() => {
         // IC-9700 の実機は、電源を入れて何も受けていないと空白（2026-12-19）。返事は 1.5 秒より遅れて入る見込み → デモは 2 秒後
         const heard = this.dvHeard && (!this.is9700 || Date.now() - this.dvAt > 2000);
         const none = this.is9700 ? [0x00, 0x00, ...new Array(36).fill(0x20)] : [0x00, 0x00, ...new Array(36).fill(0xFF)];
-        // 受信の状態: 返事を受けている間（送信のあと 3 秒）は 信号あり＋声を受信中（50）、ほかは 00
-        const sig = this.dvAt && Date.now() - this.dvAt < 3000 ? 0x50 : 0x00;
+        // 受信の状態: 返事を受けている間（送信を止めて 0.2〜0.8 秒。実機は短いと見ている）は 信号あり＋声を受信中（50）、ほかは 00
+        const sig = this.dvAt && Date.now() - this.dvAt > 200 && Date.now() - this.dvAt < 800 ? 0x50 : 0x00;
         const data = c[1] === 0x00 ? (heard ? [0x00, 0x02, ...a('JP3YIN A'), ...a('    '), ...a('JA1ABC  '), ...a('JP3YIN A'), ...a('JP3YIN A')] : none)
           : c[1] === 0x01 ? [...a('DEMO REPLY          '), ...a('JP3YIN B'), ...a('    ')] : [sig];
         this.reply([0x20, c[1], 0x02, ...data]);
