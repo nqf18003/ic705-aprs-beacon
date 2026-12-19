@@ -6,7 +6,7 @@ const LS = 'ic705beacon.';
 const RATE = 48000;
 const BAUDS = [4800, 9600, 19200, 38400, 57600, 115200];
 const { sleep } = Radio;
-// デバッグ表示（beacon.html?debug）: デモ・ログ・WAV 保存・実験の機能を出す。ふだんは隠し、実験の機能は動かさない（2026-12-17）
+// デバッグ表示（index.html?debug。前の名前は beacon.html）: デモ・ログ・WAV 保存・実験の機能を出す。ふだんは隠し、実験の機能は動かさない（2026-12-17）
 const DEBUG = new URLSearchParams(location.search).has('debug');
 if (DEBUG) document.body.classList.add('debug');
 

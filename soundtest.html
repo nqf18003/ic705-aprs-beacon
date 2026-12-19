@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IC-705 APRS 音の試験</title>
+<link rel="stylesheet" href="style.css?v=2026-12-19-24">
+</head>
+<body>
+<main>
+  <h1>IC-705 APRS 音の試験</h1>
+  <p class="note">版 2026-12-19-24（古い版が出たら再読み込みしてください）</p>
+  <p class="note"><a href="./">APRS のページへ</a>（位置情報・メッセージ・受信して ack）</p>
+  <p class="note">APRS（1200 bps）の音をこの端末で作って、USB ケーブルで IC-705 に入るかを試すページです。
+    音を出すだけなら電波は出ません。送信は下の「4. 送信して試す」でだけ行います。</p>
+
+  <section>
+    <h2>1. この端末でできること</h2>
+    <ul id="envList" class="env"></ul>
+  </section>
+
+  <section>
+    <h2>2. 音の出し先と大きさ</h2>
+    <div class="row">
+      <button id="devBtn" type="button">出し先の一覧を読む</button>
+      <select id="devSel" aria-label="音の出し先"><option value="">いつもの出し先</option></select>
+    </div>
+    <p class="note" id="devNote">パソコンでは「USB Audio CODEC」（IC-705）を選びます。一覧の名前を読むため、マイクの許可を聞かれます（マイクの音は使いません）。</p>
+    <div class="row">
+      <label for="vol">大きさ</label>
+      <input id="vol" type="range" min="1" max="100" value="50">
+      <span id="volVal">50%</span>
+    </div>
+    <p class="note">おすすめ: IC-705 の USB MOD Level（変調入力レベル）8%・この「大きさ」50%・端末の音量は最大。端末の音量が小さすぎると、送信しても音が載りません。</p>
+    <h3>試しの音（送信しない）</h3>
+    <div class="row">
+      <button type="button" class="tone" data-kind="1200">1200 Hz</button>
+      <button type="button" class="tone" data-kind="2200">2200 Hz</button>
+      <button type="button" class="tone" data-kind="flag">フラグの音</button>
+      <label for="toneSec">長さ</label>
+      <select id="toneSec"><option>1</option><option selected>3</option><option>5</option><option>10</option></select> 秒
+      <button id="stopBtn" type="button">止める</button>
+    </div>
+    <p class="note">「フラグの音」は APRS の出だしと同じ「ピロピロ」という音です。</p>
+  </section>
+
+  <section>
+    <h2>3. APRS の文</h2>
+    <div class="grid">
+      <label for="call">コールサイン</label>
+      <input id="call" type="text" placeholder="例 JA1ABC-7" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <label for="path">経路</label>
+      <select id="path">
+        <option value="">なし（デジピーターに中継させない。試験向け）</option>
+        <option value="WIDE1-1">WIDE1-1</option>
+        <option value="WIDE1-1,WIDE2-1">WIDE1-1,WIDE2-1</option>
+      </select>
+      <label for="lat">緯度</label>
+      <input id="lat" type="text" inputmode="decimal" placeholder="例 35.6812">
+      <label for="lon">経度</label>
+      <input id="lon" type="text" inputmode="decimal" placeholder="例 139.7671">
+      <span></span>
+      <div class="row"><button id="gpsBtn" type="button">この端末の GPS で測る</button><span id="gpsNote" class="note"></span></div>
+      <span></span>
+      <label class="check"><input id="keepPos" type="checkbox"> この位置を覚える（この端末のブラウザーの中だけ。次から初めに入る）</label>
+      <label for="sym">記号</label>
+      <select id="sym">
+        <option value="/[">人（歩き）</option>
+        <option value="/>">車</option>
+        <option value="/;">キャンプ・移動運用</option>
+        <option value="/-">家</option>
+        <option value="/b">自転車</option>
+        <option value="/<">バイク</option>
+      </select>
+      <label for="comment">コメント</label>
+      <input id="comment" type="text" maxlength="43" value="TEST" placeholder="半角の英数字（43 文字まで）" spellcheck="false">
+      <label for="txd">出だしの長さ</label>
+      <div class="row"><select id="txd"><option>200</option><option selected>300</option><option>500</option><option>800</option></select> ms
+        <span class="note">送信に切り替わってから音が安定するまでの間（TXDELAY）</span></div>
+    </div>
+    <pre id="pkt" class="pkt">（コールサインと位置を入れると、ここに送る文が出ます）</pre>
+    <div class="row"><button id="playBtn" type="button">APRS の音を出す（送信しない）</button></div>
+  </section>
+
+  <section>
+    <h2>4. 送信して試す（USB の CI-V）</h2>
+    <p class="note" id="serialNote"></p>
+    <div class="row">
+      <label for="baud">速さ</label>
+      <select id="baud"></select>
+      <label for="addr">CI-V アドレス</label>
+      <input id="addr" type="text" value="A4" size="3" maxlength="2" spellcheck="false">
+      <button id="connBtn" type="button">接続</button>
+    </div>
+    <div class="row">
+      <button id="freqBtn" type="button" disabled>周波数を読む</button>
+      <span id="freq" class="freq">--- MHz</span>
+    </div>
+    <label class="check"><input id="txOk" type="checkbox">
+      送信してよい（周波数を確かめた・ダミーロードか低い出力で試す）</label>
+    <div class="row">
+      <button id="txFlagBtn" type="button" class="tx" disabled>フラグの音を 3 秒送信</button>
+      <button id="txPktBtn" type="button" class="tx" disabled>APRS の文を 1 回送信</button>
+      <button id="txStopBtn" type="button" disabled>送信を止める</button>
+    </div>
+    <p class="note">送信のときは「送信に切り替え（1C 00 01）→ 音 → 受信に戻す（1C 00 00）」を順に送ります。
+      音が終わらなくても、決まった時間で必ず受信に戻します。</p>
+  </section>
+
+  <details>
+    <summary>IC-705 の設定（だいたいの名前）</summary>
+    <ul>
+      <li>モード: FM にして DATA をオン（FM-D）。周波数は APRS なら 144.660 MHz。</li>
+      <li>MENU → SET → 外部端子 → MOD入力 → DATA MOD を「USB」。</li>
+      <li>USB から入る音の大きさ: 外部端子 → USB MOD Level（変調入力レベル）を <b>8%</b> くらいに。初期値の 50% では入る音が大きすぎて、変調が上限に張り付きます（音が切りそろえられる）。
+        8% で、このページの「大きさ」50%・端末の音量（パソコンの音量、Android はメディアの音量）最大のとき、上限の少し手前になります（2026-12-17 に別の受信機で測った値）。</li>
+      <li>CI-V: 外部端子 → CI-V の「CI-V USB ボーレート」をこのページの速さと合わせる。CI-V アドレスは初期値 A4。</li>
+      <li>Web Serial が使えない端末（スマホなど）は、本体の PTT（送信ボタン）を押している間に「試しの音」を出せば、音が入るかを確かめられます。</li>
+      <li>音が入っているかは、送信中のメーター（ALC など）や、別の受信機で聞いて確かめます。</li>
+    </ul>
+  </details>
+
+  <section>
+    <h2>5. 受信の試験（実験）</h2>
+    <p class="note">IC-705 の受信の音（USB）を聞いて、APRS を解読します。<b>電波は出しません。</b>
+      IC-705 は 144.660 MHz・FM（FM-D でも）にしておきます。入力元はパソコンなら「マイク (USB Audio CODEC)」です。
+      自分あて（3 のコールサイン、SSID まで同じ）のメッセージは上の欄に出ます。</p>
+    <div class="row">
+      <button id="rxListBtn" type="button">入力元の一覧</button>
+      <select id="rxDev"><option value="">既定の入力元</option></select>
+    </div>
+    <div class="row">
+      <button id="rxStartBtn" type="button">受信開始</button>
+      <button id="rxStopBtn" type="button">受信停止</button>
+      <button id="rxDemoBtn" type="button">デモの音で試す</button>
+    </div>
+    <div class="row">
+      <label class="check"><input id="rxMon" type="checkbox"> 受けている音をこの端末で鳴らす（モニター）</label>
+      <select id="rxOut"><option value="">いつもの出し先</option></select>
+    </div>
+    <div class="row">
+      <button id="rxSaveBtn" type="button">直前の 30 秒を保存（WAV）</button>
+      <span class="note">ピロピロが鳴って読めなかったら、すぐ押します。ファイルはダウンロードのフォルダーに入ります。</span>
+    </div>
+    <div class="row">
+      <label for="rxLevel">音の大きさ</label>
+      <meter id="rxLevel" min="0" max="1" value="0"></meter>
+      <span class="note" id="rxLevelText">　</span>
+      <span class="note">解読した数 <span id="rxCount">0</span></span>
+    </div>
+    <p class="note">音が小さすぎる・大きすぎるときは、IC-705 の「USB AF 出力レベル」（コネクター → USB AF/IF 出力）で合わせます。スケルチは開けたままでも閉じていても動きます。</p>
+    <h3>自分あてのメッセージ</h3>
+    <pre id="rxMine" class="log"></pre>
+    <h3>受けたもの（新しいものが上）</h3>
+    <pre id="rxAll" class="log"></pre>
+  </section>
+
+  <section>
+    <h2>記録</h2>
+    <pre id="log" class="log"></pre>
+  </section>
+</main>
+<script src="aprs.js?v=2026-12-19-24"></script>
+<script src="rx.js?v=2026-12-19-24"></script>
+<script src="app.js?v=2026-12-19-24"></script>
+<script src="rxui.js?v=2026-12-19-24"></script>
+</body>
+</html>
