@@ -82,7 +82,10 @@ const Radio = (() => {
   // IC-9700 の 2 つの口は USB の製造番号の末尾で分かれる（Windows で見た: …_A = CI-V（COM9）、…_B = DV データ（COM10）。2026-12-19）。
   // 'A' / 'B'、分からなければ null。B（DV データ）に CI-V の命令を書くと、本体の DV Data TX が Auto のとき電波が出る（2026-12-20 Android で起きた）ので、
   // 口は書き込まずにこれで見分ける。製造番号そのものは画面にもログにも出さない
-  const cpSide = (dev) => { const m = /[_-]([AB])$/i.exec((dev && dev.serialNumber) || ''); return m ? m[1].toUpperCase() : null; };
+  // Windows の機器 ID は空白を _ に置き換えるので、本当の製造番号は「IC-9700 …… A」のように空白区切りの見込み（2026-12-20 Android で _ の形では見分けられなかった）
+  const cpSide = (dev) => { const m = /(?:^|[\s_-])([AB])\s*$/i.exec(((dev && dev.serialNumber) || '').trim()); return m ? m[1].toUpperCase() : null; };
+  // 案内用に製造番号の形だけ出す（数字は # に伏せる。空なら「読めません」）
+  const serialShape = (dev) => { const t = (dev && dev.serialNumber) || ''; return t ? `「${t.replace(/[0-9]/g, '#').replace(/ /g, '␣')}」` : '読めません'; };
   class UsbSerial {
     // own: 分け合わない別の機器（IC-9700 の DV データの口が別の CP210x のとき）
     constructor(port, log, own) { this.port = port; this.log = log || (() => {}); this.own = own || null; this.dev = null; this.isOpen = false; this.counted = false; }
@@ -218,7 +221,7 @@ const Radio = (() => {
         usbShared.pickNext = true;
         throw new Error(cpSide(devs[0]) === 'B'
           ? 'それは IC-9700 の DV データの口です。もう一度「接続」を押して、もう一方を選んでください'
-          : 'この USB 機器が IC-9700 の CI-V の口か分かりません（安全のため、確かめの命令も送りません）。もう一方があればそちらを選んでください');
+          : `この USB 機器が IC-9700 の CI-V の口か分かりません（安全のため、確かめの命令も送りません。製造番号の形: ${serialShape(devs[0])}）。もう一方があればそちらを選んでください`);
       }
       devs = devs.filter((d) => !isCp210x(d) || cpSide(d) === 'A');
       let err = null;
@@ -445,7 +448,7 @@ const Radio = (() => {
           if (!pick) throw new Error('IC-9700 の DV データは別の USB の口です。「USB で接続」を押して、CI-V と違うほう（同じ名前のもう一方）を選んでください');
           dev = await UsbSerial.pick();
           if (dev === civ || cpSide(dev) === 'A') throw new Error('それは CI-V の口です。もう一度「USB で接続」を押して、もう一方を選んでください');
-          if (!isCp210x(dev) || cpSide(dev) !== 'B') throw new Error('IC-9700 の DV データの口か分かりません。CI-V と同じ名前のもう一方を選んでください');
+          if (!isCp210x(dev) || cpSide(dev) !== 'B') throw new Error(`IC-9700 の DV データの口か分かりません（製造番号の形: ${serialShape(dev)}）。CI-V と同じ名前のもう一方を選んでください`);
         }
         u = new UsbSerial(0, this.log, dev);
         this.usb = u;
