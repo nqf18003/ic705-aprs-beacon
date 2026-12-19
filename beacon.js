@@ -308,7 +308,7 @@ function chosenRepeater() {
 
 // 送る前の周波数などを覚えて、送る用に合わせる。戻す情報（合わせなかったときは null）か、{ err }
 async function tuneFor(dprs) {
-  if (!$('autoTune').checked) return null;
+  if (tuneMode() === 'off') return null;
   const rep = dprs ? chosenRepeater() : null;
   if (dprs && !rep) {
     // 本体で選んだ局のまま。DV になっているかだけ見る
@@ -380,9 +380,47 @@ async function restoreTune(saved) {
 // ---- 5. 送る ----
 let busy = false, txing = false, msgRun = false;
 
+// ---- 144.660 MHz・FM-D に固定（2026-12-19 ユーザーの希望） ----
+// 1 秒ごとに 周波数・モード・シフト を読み、違えば戻す。送信の準備中・送信中・手で送信中（1C 00）は触らない。
+// 戻せなかったとき（メモリーモードなど）は 10 秒休み、同じ知らせは続けて出さない
+function tuneMode() { return $('tuneMode').value; }
+let fixing = false, fixErrAt = 0, fixLastErr = '';
+async function fixTick() {
+  if (tuneMode() !== 'fix' || !radio.connected || busy || txing || msgRun || fixing) return;
+  if (Date.now() - fixErrAt < 10_000) return;
+  fixing = true;
+  try {
+    if (radio.isIc9700 && !await radio.selectMain()) return;
+    const hz = await radio.readFreq();
+    const m = await radio.readMode();
+    const dup = await radio.readDuplex();
+    if (hz == null || !m) return;   // 返事がないときは何もしない
+    const ok = hz === APRS_HZ && m[0] === FM && m[1] === 0x01 && m[2] === 0x01 && (dup == null || dup === 0x10);
+    if (ok) { fixLastErr = ''; return; }
+    if (await radio.readTx()) return;   // 手で送信中
+    if (busy || txing || msgRun) return;
+    const bad = [];
+    if (dup != null && dup !== 0x10 && !await retry(() => radio.setDuplex(0x10))) bad.push('シフト');
+    if (hz !== APRS_HZ && !await retry(() => radio.setFreq(APRS_HZ))) bad.push('周波数');
+    if (!(m[0] === FM && m[1] === 0x01 && m[2] === 0x01) && !await retry(() => radio.setMode(FM, 0x01, 0x01))) bad.push('モード');
+    if (bad.length) {
+      fixErrAt = Date.now();
+      const msg = radio.isIc9700 && bad.includes('周波数') ? IC9700_BAND : `144.660 MHz・FM-D に戻せませんでした（${bad.join('・')}。無線機を VFO にしてください）`;
+      if (msg !== fixLastErr) log(msg);
+      fixLastErr = msg;
+    } else {
+      fixLastErr = '';
+      log(`144.660 MHz・FM-D に戻しました（${rigText(hz, m, dup)} だったため）`);
+    }
+    await refreshFreq();
+  } catch (e) { /* 切断の途中など。次の回にまた見る */ }
+  finally { fixing = false; }
+}
+
 // 1 回送る。送れたら true
 // force: true = D-PRS、false = APRS、それ以外（ボタンの押し下げなど）= 4 の「種類」のとおり
 async function sendOnce(force, msgInfo) {
+  while (fixing) await sleep(50);   // 固定の確かめ・戻す途中なら終わるまで待つ
   if (busy) return false;
   busy = true;
   updateButtons();
@@ -464,7 +502,7 @@ async function transmitDprs(p, note) {
   if (ok) lastRep = await checkRepeaterReply(before);
   if (ok && DEBUG && $('repAck').checked) await readRepeaterReply();
   const rep = chosenRepeater();
-  if (ok) sentLog(`D-PRS ${p.line.trim()}　[${rep && $('autoTune').checked ? rep[0] : '本体で選んだ局'}・${note}]`);
+  if (ok) sentLog(`D-PRS ${p.line.trim()}　[${rep && tuneMode() !== 'off' ? rep[0] : '本体で選んだ局'}・${note}]`);
   return ok;
 }
 
@@ -729,6 +767,7 @@ async function msgSend() {
 // 送信と同じ FM-D にそろえた（2026-12-18。一晩の比べで FM と FM-D の受かり方に差はなかった）。FIL2・3 は試していない
 async function rxBeforeStart() {
   if (!radio.connected) { log('無線機に接続していないので、周波数・モードは切り替えずに受信します'); return; }
+  while (fixing) await sleep(50);
   if (busy) { log('送信の準備中なので、周波数・モードは切り替えずに受信します'); return; }
   log('受信のため、144.660 MHz・FM-D・FIL1 に切り替えます');
   busy = true; updateButtons();
@@ -891,7 +930,8 @@ function init() {
   { const v = load('rep', null);   // 前の版の番号なら、コールサインに直す
     if (v !== null && /^\d+$/.test(v)) save('rep', OLD_REP_ORDER[Number(v)] || ''); }
   for (const k of ['kind', 'rep']) { $(k).value = load(k, $(k).value); }
-  $('autoTune').checked = load('autoTune', '1') === '1';
+  // 前の版のチェック（autoTune）を外していた人は「切り替えない」に
+  $('tuneMode').value = load('tuneMode', load('autoTune', '1') === '0' ? 'off' : 'swap');
   const showKind = () => { $('dprsBox').hidden = !isDprs(); preview(); };
   $('kind').addEventListener('change', () => { save('kind', $('kind').value); showKind(); });
   $('rep').addEventListener('change', () => save('rep', $('rep').value));
@@ -905,7 +945,12 @@ function init() {
     const near = pickNearRepeater(p.lat, p.lon);
     if (near) log(`近いレピーターを選びました: ${near.rep[0]} ${near.rep[1]}（約 ${near.km.toFixed(0)} km）`);
   });
-  $('autoTune').addEventListener('change', () => save('autoTune', $('autoTune').checked ? '1' : '0'));
+  $('tuneMode').addEventListener('change', () => {
+    save('tuneMode', $('tuneMode').value);
+    fixErrAt = 0; fixLastErr = '';
+    if ($('tuneMode').value === 'fix') log('144.660 MHz・FM-D に固定します（ダイヤルなどを動かしても約 1 秒で戻します）');
+  });
+  setInterval(fixTick, 1000);
   $('dvBtn').disabled = !hasSerial && !hasUsb;
   $('dvBtn').addEventListener('click', async () => {
     if (dvPort.connected) { await dvPort.close(); return; }

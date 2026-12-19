@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IC-705 APRS</title>
-<link rel="stylesheet" href="style.css?v=2026-12-19-18">
+<link rel="stylesheet" href="style.css?v=2026-12-19-19">
 </head>
 <body>
 <main class="wide">
   <h1>IC-705 APRS</h1>
-  <p class="note">版 2026-12-19-18</p>
+  <p class="note">版 2026-12-19-19</p>
   <p class="note dbg"><b>デバッグ表示</b>（デモ・ログ・WAV 保存などを出しています）。<a href="beacon.html">ふだんのページへ</a></p>
   <div class="layout">
   <div class="colA">
@@ -107,8 +107,15 @@
         <option value="aprs">APRS（144.660 MHz・FM-D・音）</option>
         <option value="dprs">D-PRS（D-STAR のレピーター・DV・文字）</option>
       </select>
+      <!-- 切り替え（2026-12-19 ユーザーの希望で 3 つから選ぶ形に。前はチェック 1 つ＝autoTune） -->
+      <label for="tuneMode">切り替え</label>
+      <select id="tuneMode">
+        <option value="swap">送信の前に切り替え、送信後に戻す</option>
+        <option value="fix">144.660 MHz・FM-D に固定（ダイヤルなどを動かしても約 1 秒で戻す）</option>
+        <option value="off">切り替えない（無線機の今の設定のまま）</option>
+      </select>
     </div>
-    <label class="check"><input id="autoTune" type="checkbox" checked> 送信の前に周波数・モードを切り替え、送信後に戻す（無線機は VFO）</label>
+    <p class="note">無線機は VFO にします。固定のときも、D-PRS を送るときだけレピーターに切り替えて、送ったら 144.660 MHz に戻します。</p>
     <div id="dprsBox" hidden>
       <div class="grid">
         <label for="rep">レピーター</label>
@@ -240,12 +247,12 @@
   </aside>
   </div>
 </main>
-<script src="aprs.js?v=2026-12-19-18"></script>
-<script src="radio.js?v=2026-12-19-18"></script>
-<script src="repeaters.js?v=2026-12-19-18"></script>
-<script src="aprsparse.js?v=2026-12-19-18"></script>
-<script src="beacon.js?v=2026-12-19-18"></script>
-<script src="rx.js?v=2026-12-19-18"></script>
-<script src="rxui.js?v=2026-12-19-18"></script>
+<script src="aprs.js?v=2026-12-19-19"></script>
+<script src="radio.js?v=2026-12-19-19"></script>
+<script src="repeaters.js?v=2026-12-19-19"></script>
+<script src="aprsparse.js?v=2026-12-19-19"></script>
+<script src="beacon.js?v=2026-12-19-19"></script>
+<script src="rx.js?v=2026-12-19-19"></script>
+<script src="rxui.js?v=2026-12-19-19"></script>
 </body>
 </html>

@@ -288,6 +288,8 @@ const Radio = (() => {
     // 0F: 10=シンプレックス・11=マイナス・12=プラス
     async readDuplex() { const b = await this.read([0x0F]); return b && b.length ? b[0] : null; }
     setDuplex(v) { return this.cmdOk([0x0F, v]); }
+    // 1C 00: 送信中なら true・受信中なら false・分からなければ null（144.660 に固定するとき、手で送信中なら触らないため。2026-12-19）
+    async readTx() { const b = await this.read([0x1C, 0x00]); return b && b.length ? b[0] === 0x01 : null; }
     // 0C・0D: 送信のずれ（100 Hz 単位の BCD、3 バイト、下の桁から）
     async readOffset() {
       const b = await this.read([0x0C]);
@@ -409,6 +411,7 @@ const Radio = (() => {
           two(y / 100 | 0), two(y % 100), two(now.getUTCMonth() + 1), two(now.getUTCDate()), two(now.getUTCHours()), two(now.getUTCMinutes()), two(now.getUTCSeconds())];
         this.reply([0x23, 0x00, ...data]);
       } else if (c[0] === 0x15 && c[1] === 0x01) this.reply([0x15, 0x01, Date.now() < this.busyUntil ? 0x01 : 0x00]);
+      else if (c[0] === 0x1C && c[1] === 0x00 && c.length === 2) this.reply([0x1C, 0x00, this.tx ? 0x01 : 0x00]);
       else if (c[0] === 0x1C && c[1] === 0x00) {
         // 送信を終えたら、レピーターの返事を受けたことにする（電源を入れてから何も受けていなければ FF 埋め。2026-12-17）
         if (this.tx && c[2] === 0x00 && this.mode && this.mode[0] === 0x17) this.dvHeard = true;
