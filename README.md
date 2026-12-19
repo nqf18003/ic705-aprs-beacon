@@ -1,18 +1,120 @@
 # IC-705 APRS
 
-**▶ ページを開く：https://nqf18003.github.io/ic705-aprs-beacon/**
-（前の URL の beacon.html からも移れます）
-（音の試験のページ：https://nqf18003.github.io/ic705-aprs-beacon/soundtest.html ）
-（Android の USB の確かめ：https://nqf18003.github.io/ic705-aprs-beacon/usbcheck.html ）
+**▶ 使う（公開ページ）: https://nqf18003.github.io/ic705-aprs-beacon/**
 
-アイコム IC-705 を USB でパソコンや Android の Chrome につなぎ、APRS（144.660 MHz、1200 bps）と D-PRS（D-STAR）で位置を送るウェブページです。
-IC-705 には APRS の機能がないので、ページが APRS の音を作り、USB オーディオで無線機へ送ります。
+[English is below](#ic-705-aprs-english)
 
-- 使えるブラウザー：Chrome・Edge（Web Serial を使います）
-- 送る前に周波数・モードを合わせ、送ったあとは元に戻します。
-- 位置は IC-705 の GPS、端末の GPS、手で入れた値から選べます。
-- コールサインや位置は、その端末のブラウザーの中にだけ覚えます。外へは送りません。
-- APRS2SOTA へのメッセージで SOTAwatch にスポットも出せます（APRS2SOTA への登録が必要）。
-- D-PRS とレピーターの自動設定は、まだ試験中です。
+アイコム IC-705 に USB ケーブル 1 本でつなぎ、ブラウザーから APRS を送信・受信する実験的なウェブページです。インストールは要りません。
+IC-705 には APRS の機能がないので、ページが APRS の音（1200 bps）を作って USB で IC-705 に入れ、受信の音もページで解読します。
 
-アマチュア無線の免許が必要です。送信は自分の責任で行ってください。
+アイコムとは関係のない、個人が作った非公式のページです。アマチュア無線の免許が必要です。送信は自分の責任で行ってください。
+
+## 使えるもの
+- パソコンの Chrome・Edge（Web Serial）
+- Android の Chrome（WebUSB）
+- Firefox・Safari・iPhone・iPad では使えません。
+- IC-9700 もパソコンでは使えます（APRS の送信・受信。D-PRS はまだ試していません）。
+
+## できること
+- **送信**: 位置情報やメッセージを APRS（144.660 MHz・FM-D）で送信します。D-STAR のレピーターを使う D-PRS でも送信できます。
+- **受信**: 144.660 MHz の音を解読して、まわりの局（位置・気象・状態・どこを通って来たか）を一覧にします。
+- **ack**: 自分あてのメッセージには、受け取ったという返事（ack）を自動で返します。
+- メッセージの定型文 5 つ、位置の登録地点 5 か所。
+
+## 画面の見方
+画面は左右 2 列です（スマホの縦向きなどでは 1 列）。
+- 左: **無線機**（接続・音の出力先と入力元）／**基本設定**（コールサイン・SSID・経路・記号・コメント）／**送信設定・受信設定**
+- 右: **位置情報**（取得と送信）／**メッセージ送信**（To・Message・定型文）／**受信メッセージ**
+- 見出しを押すと、その欄を開け閉めできます。
+
+## はじめに IC-705 で設定すること
+1. MENU → SET → 外部端子 → MOD 入力 → **DATA MOD を USB** にします。
+2. 同じ所の **USB MOD Level（変調入力レベル）を 8%** にします（IC-705 の入口はとても敏感です）。
+3. パソコンには、アイコムの USB ドライバーを入れておきます（アイコムのホームページから。**版 1.91 以上**。古い版では Chrome が固まることがありました）。
+4. 本体の CI-V アドレスは初期値の A4 のままにしてください。
+
+## つなぎ方
+1. IC-705 とパソコン（または Android）を USB ケーブルでつなぎます。
+2. 「無線機」の欄で **「接続」** を押します。
+   - パソコン: COM ポートの一覧から **「IC-705 Serial Port A (CI-V)」** を選びます（2 つ表示されるときは番号の小さい方）。
+   - Android: IC-705 を選び、USB の使用を許可します。
+3. 周波数が表示されれば接続できています。
+4. **出力（送信の音）**: パソコンでは「出力先の一覧」を押し、「スピーカー (USB Audio CODEC)」を選びます。Android は何も選ばなくても IC-705 に行きます。
+5. **入力（受信の音）**: 「入力元の一覧」を押し、IC-705 の USB の音（パソコンでは「マイク (USB Audio CODEC)」など）を選びます。マイクの使用の許可を聞かれたら許可してください。
+
+- 同じ COM ポートは 1 つのソフトしか使えません。WSJT-X・RS-BA1 などが使っている間はつながりません。
+- つないだとき、ページは DTR・RTS をオフにします（USB SEND などの設定で送信にならないように）。
+- Android では、IC-705 をつなぐと端末の音がすべて IC-705 へ行きます。**メディアの音量は最大**にしてください（小さいと電波に音が載りません）。
+
+## 基本設定
+- **コールサイン**: SSID を付けずに入れ、SSID は一覧から選びます（-7 ハンディ機、-9 車 など）。
+- **経路**: ふつうは WIDE1-1（近くのデジピーターに 1 回中継してもらう）。試験でデジピーターを使わないときは「なし」。
+- **記号**: 地図に出るマーク（人・車・家・自転車・バイク・キャンプ）。
+- **コメント**: 位置情報に付ける短い文（半角の英数字）。
+
+## 送信設定
+- **音量**: おすすめは、USB MOD Level 8%・ページの音量 50%・端末の音量は最大です。
+- **方式**: APRS（144.660 MHz・FM-D・音）か D-PRS（D-STAR のレピーター）。位置情報もメッセージも、ここで選んだ方式で送信します。
+- **切り替え**（無線機は VFO にしておきます）
+  - **送信の前に切り替え、送信後に戻す**（初め）: 送信のときだけ 144.660 MHz・FM-D にし、終わったら元の周波数・モードに戻します。
+  - **144.660 MHz・FM-D に固定**: 約 1 秒ごとに確かめ、ダイヤルなどで変わっても戻します。APRS で待ち受け続けるとき向けです。
+  - **切り替えない**: 無線機の今の設定のまま送信します。
+- **送信許可**: 周波数・出力・アンテナを確かめてからチェックします。チェックがないと送信しません。
+
+## 受信する
+1. 「入力元」に IC-705 の USB の音を選んでおきます。
+2. 「受信設定」の **「受信開始」** を押します。IC-705 が 144.660 MHz・FM-D・FIL1 に切り替わり、待ち受けます。
+3. 解読したパケットは右の **「受信メッセージ」** に出ます。
+   - 「自分あてのみ」: 自分あてのメッセージ（From）と、送信したメッセージ（To）。
+   - 「すべて」: ほかの局も 1 局 1 行で（種類・距離と方角・気象・コメント・どこを通って来たか）。距離と方角は「位置情報」の緯度・経度から出します。
+- 「自分あてのメッセージに ack を返す」と「送信許可」にチェックしてあれば、自分あての番号付きメッセージに ack を自動で返します。
+- 受信の音は、IC-705 のスケルチに関係なく USB に流れます。
+
+## 位置情報を送信する
+1. **取得元** を選びます: 無線機の GPS（IC-705）／この端末の GPS／下の緯度・経度（手で入れる）。
+2. 「位置情報を取得」を押すと、緯度・経度が入ります。
+3. 「送信」を押します。
+- **登録地点**: 5 つの枠に、よく使う位置を名前を付けて覚えられます（「保存」）。枠を押すとその位置が入ります。自宅の位置をそのまま出したくないとき（近くの公園にずらす）や、GPS が取れないときに使えます。
+
+## メッセージを送信する
+1. **To** に相手のコールサイン（例: APRS2SOTA）、**Message** に本文を入れて「送信」を押します。
+2. 相手から ack が届くと、受信メッセージの欄に「✓届いた」と出ます。
+3. 「aprs.fi のメッセージ」のリンクから、aprs.fi で届いたかを確かめられます（着くまで 1〜2 分）。
+- **定型文**: 5 つの枠。押すと Message に入り、「保存」で今の Message を覚えます。
+- APRS2SOTA に送ると、SOTAwatch にスポットを出したり、時刻（/time）を聞いたりできます（APRS2SOTA への登録が必要です）。
+
+## D-PRS で送信する（試験中）
+1. IC-705 の「USB(B)端子機能」を **DVデータ**、GPS の「GPS TX Mode」を **OFF** にします。
+2. 送信設定の「方式」を D-PRS にし、「レピーター」の一覧から使うレピーターを選びます（「近いレピーターを探す」で、位置情報から近い順に選べます）。
+3. パソコンでは、「DV データ」の「COM に接続」で **「IC-705 Serial Port B」** を選びます。Android は「接続」のときに自動でつながります。
+4. 送信すると、レピーターに切り替えて送り、終わったら元に戻します。レピーターから応答があったかも表示します。
+
+## うまくいかないとき
+- **受信を開始できない（NotAllowedError）**: アドレスバーの左のアイコンからマイクを許可します。Windows のマイクの設定で Chrome が止められていることもあります。
+- **電波は出るのに音が載らない**: 出力先が IC-705 になっているか、端末の音量（Android はメディアの音量）が最大か、DATA MOD が USB かを確かめます。パソコンで USB を抜き差ししたあとは、Chrome を再起動しないと直らないことがあります。
+- **古い画面が出る**: ページを再読み込みしてください。ページの上に版の番号が出ています。
+- **無線機がなくても画面を試したい**: URL の後ろに `?debug` を付けて開くと「デモ」ボタン（偽の無線機。電波は出ません）が出ます。
+
+## データの行き先
+- 無線機へ USB で CI-V の命令と音を送るだけです。外のサービスへは何も送りません（aprs.fi は、リンクを押したときに開くだけです）。
+- コールサイン・定型文・登録地点・設定は、この端末のブラウザーの中（localStorage）だけに覚えます。
+
+## ほかのページ
+- 音の試験: https://nqf18003.github.io/ic705-aprs-beacon/soundtest.html （APRS の音を作って IC-705 に入るかを試す）
+- Android の USB の確かめ: https://nqf18003.github.io/ic705-aprs-beacon/usbcheck.html
+
+---
+
+# IC-705 APRS (English)
+
+**▶ Open the page: https://nqf18003.github.io/ic705-aprs-beacon/** (the page is in Japanese)
+
+An experimental web page that sends and receives APRS with an Icom IC-705 over one USB cable. The IC-705 has no APRS function, so the page makes the 1200 bps APRS audio, sends it to the radio over USB audio, and decodes the received audio.
+Unofficial, not related to Icom. An amateur radio license is required.
+
+- Supported: Chrome / Edge on a PC (Web Serial), Chrome on Android (WebUSB). Also IC-9700 on a PC (APRS only).
+- Send position and messages by APRS (144.660 MHz FM-D) or D-PRS (D-STAR repeater, experimental).
+- Receive: decodes 144.660 MHz and lists stations; replies ack automatically to messages for you.
+- Radio settings: DATA MOD = USB, USB MOD Level about 8%. On a PC, use Icom USB driver 1.91 or later and choose "IC-705 Serial Port A (CI-V)".
+- Add `?debug` to the URL for a demo radio (no RF).
+- Nothing is sent to outside services. Settings are stored only in this browser (localStorage).
