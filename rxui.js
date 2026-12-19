@@ -123,7 +123,7 @@ async function rxStart() {
     log(`受信を開始しました（${label || '既定の入力元'}・${rx.ctx.sampleRate} Hz）`);
     $('rxStartBtn').disabled = true; $('rxStopBtn').disabled = false;
   } catch (e) {
-    log(`受信を開始できませんでした（${e.name || ''} ${e.message}）`);
+    log(`受信を開始できませんでした（${e.name || ''} ${e.message}）${rxErrorHint(e)}`);
     await rxStop(true);
   }
 }
@@ -150,6 +150,18 @@ function rxSave() {
   a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
   log(`直前の ${(n / rx.ctx.sampleRate).toFixed(0)} 秒を保存しました: ${name}（ダウンロードのフォルダー）`);
+}
+
+// 受信を始められなかったときの直し方（2026-12-19 ユーザーの希望。Windows の Chrome でマイクが「ブロック」になっていて NotAllowedError が出た）
+function rxErrorHint(e) {
+  const n = (e && e.name) || '', m = (e && e.message) || '';
+  if (n === 'NotAllowedError' || n === 'SecurityError') {
+    if (/system/i.test(m)) return ' → Windows の「設定 → プライバシーとセキュリティ → マイク」で、マイクへのアクセスとデスクトップ アプリのアクセスをオンにしてください。';
+    return ' → アドレスバーの左のアイコンを押し、「マイク」を「許可」にしてから再読み込みしてください。';
+  }
+  if (n === 'NotFoundError' || n === 'OverconstrainedError') return ' → 入力元が見つかりません。無線機の USB をつなぎ直し、「入力元の一覧」で選び直してください。';
+  if (n === 'NotReadableError' || n === 'AbortError') return ' → 入力元を使えませんでした。ほかのアプリ（WSJT-X など）が使っていないか確かめ、無線機の USB をつなぎ直してください。';
+  return '';
 }
 
 async function rxStop(quiet) {
