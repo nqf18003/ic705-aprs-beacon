@@ -226,6 +226,27 @@ function savePos() {
 const OLD_REP_ORDER = ['JP3YIC', 'JP3YIH', 'JP2YDV', 'JP3YHJ', 'JP3YHH', 'JR3VG', 'JP3YID', 'JP3YIN', 'JR3VH', 'JP3YHT', 'JP3YDH', 'JP3YEN', 'JP3YHX', 'JP3YIB'];
 const APRS_HZ = 144_660_000;
 const FM = 0x05, DV = 0x17;
+
+// ---- シフト（DUP）の記録（2026-12-19 ユーザーの希望。IC-705 にいつの間にか DUP が入っていた件を追うため） ----
+// 送る前・戻したあと・受信開始の前の 周波数・モード・シフト を動作ログに出し、最新 50 件を localStorage（rigHist）に残す。
+// デバッグ表示（?debug）では、開いたときに残っている記録を動作ログの頭に出す
+const MODE_NAME = { 0x00: 'LSB', 0x01: 'USB', 0x02: 'AM', 0x03: 'CW', 0x04: 'RTTY', 0x05: 'FM', 0x07: 'CW-R', 0x08: 'RTTY-R', 0x17: 'DV' };
+const DUP_NAME = { 0x10: 'シフトなし', 0x11: 'DUP-', 0x12: 'DUP+' };
+function rigText(hz, mode, dup) {
+  const f = hz == null ? '周波数 ?' : `${(hz / 1e6).toFixed(3)} MHz`;
+  const m = !mode ? 'モード ?' : (MODE_NAME[mode[0]] || `モード ${mode[0].toString(16)}`) + (mode[1] ? '-D' : '');
+  const d = dup == null ? 'シフト ?' : (DUP_NAME[dup] || `シフト ${dup.toString(16)}`);
+  return `${f}・${m}・${d}`;
+}
+function rigNote(what, hz, mode, dup) {
+  const line = `${what}: ${rigText(hz, mode, dup)}`;
+  log(line);
+  try {
+    const h = JSON.parse(load('rigHist', '[]'));
+    h.push(`${new Date().toLocaleString('ja-JP')} ${line}`);
+    save('rigHist', JSON.stringify(h.slice(-50)));
+  } catch (e) { /* 記録できなくても送信は続ける */ }
+}
 const rptCall = (call, module) => (call + '       ').slice(0, 7) + module;   // 7 文字目までコールサイン、8 文字目がモジュール
 
 // 近いレピーター。位置（lat, lon）から距離の近い順に [{ i, rep, km }]。G（ゲートウェイ）の無い局は後ろ
@@ -273,6 +294,7 @@ async function tuneFor(dprs) {
   await mainBand();
   const saved = { hz: await radio.readFreq(), mode: await radio.readMode(), dup: await radio.readDuplex() };
   if (dprs) { saved.off = await radio.readOffset(); saved.calls = await radio.readDvCalls(); }
+  rigNote('送る前', saved.hz, saved.mode, saved.dup);
   if (saved.hz == null || !saved.mode) return { err: '今の周波数・モードが読めないので、切り替えずにやめました' };
   const fail = (what) => ({ err: `${what}を変えられませんでした（無線機を VFO にしてください）`, restore: saved });
   if (!dprs) {
@@ -324,6 +346,7 @@ async function restoreTune(saved) {
     if (!bad.length) break;
     if (round === 0) { log(`戻り切らなかったので、もう一度戻します（${bad.join('・')}）`); await sleep(800); }
   }
+  rigNote('戻したあと', await radio.readFreq(), await radio.readMode(), await radio.readDuplex());
   if (bad.length) log(`元に戻せなかったもの: ${bad.join('・')}（無線機で確かめてください）`);
   else log('元の周波数・モードに戻しました');
   await refreshFreq();
@@ -687,6 +710,7 @@ async function rxBeforeStart() {
   try {
     const bad = [];
     await mainBand();
+    rigNote('受信開始の前', await radio.readFreq(), await radio.readMode(), await radio.readDuplex());
     if (!await retry(() => radio.setDuplex(0x10))) bad.push('シフト');
     if (!await retry(() => radio.setFreq(APRS_HZ))) {
       // 周波数が変えられないときはモードも変えない（IC-9700 でサブが 144 MHz 帯のときなど）
@@ -752,6 +776,13 @@ function updateButtons() {
 
 // ---- はじめに ----
 function init() {
+  // デバッグ表示では、残っているシフトの記録（rigHist）を動作ログの頭に出す
+  if (DEBUG) {
+    try {
+      const h = JSON.parse(load('rigHist', '[]'));
+      if (h.length) $('log').textContent = `--- これまでの周波数・モード・シフトの記録（最新 ${h.length} 件） ---\n${h.join('\n')}\n--- ここまで ---\n`;
+    } catch (e) { /* 読めなければ出さない */ }
+  }
   // 1. 接続
   $('via').value = load('via', 'auto');
   const showVia = () => { $('serialNote').textContent = connNote(); $('connBtn').disabled = useUsb() ? !hasUsb : !hasSerial; setDvUi(); };
