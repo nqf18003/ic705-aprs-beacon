@@ -80,7 +80,8 @@ const Radio = (() => {
   const usbShared = { dev: null, users: 0, pickNext: false };
   const isCp210x = (dev) => dev.vendorId === 0x10C4;
   class UsbSerial {
-    constructor(port, log) { this.port = port; this.log = log || (() => {}); this.dev = null; this.isOpen = false; this.counted = false; }
+    // own: 分け合わない別の機器（IC-9700 の DV データの口が別の CP210x のとき）
+    constructor(port, log, own) { this.port = port; this.log = log || (() => {}); this.own = own || null; this.dev = null; this.isOpen = false; this.counted = false; }
     static available() { return typeof navigator !== 'undefined' && 'usb' in navigator; }
     // 許可済みでつながっている機器（IC-705 を先に）
     static async known() {
@@ -88,9 +89,13 @@ const Radio = (() => {
       return all.sort((x, y) => (isCp210x(x) ? 1 : 0) - (isCp210x(y) ? 1 : 0));
     }
     static pick() { return navigator.usb.requestDevice({ filters: USB_VENDORS.map((v) => ({ vendorId: v })) }); }
-    static async use(dev) {
+    static async prepare(dev) {
       if (!dev.opened) await dev.open();
       if (!dev.configuration) await dev.selectConfiguration(dev.configurations[0].configurationValue);
+      return dev;
+    }
+    static async use(dev) {
+      await UsbSerial.prepare(dev);
       usbShared.dev = dev;
       return dev;
     }
@@ -106,14 +111,14 @@ const Radio = (() => {
       try { await d.close(); } catch (e) { /* 無視 */ }
     }
     async open(baud, onBytes, onEnd) {
-      const dev = await UsbSerial.device();
+      const dev = this.own ? await UsbSerial.prepare(this.own) : await UsbSerial.device();
       this.cp = isCp210x(dev);
       if (this.cp) {
         const nums = dev.configuration.interfaces
           .filter((i) => i.alternates[0].endpoints.some((e) => e.type === 'bulk'))
           .map((i) => i.interfaceNumber).sort((x, y) => x - y);
         const n = nums[this.port];
-        if (n == null) throw new Error(this.port ? 'IC-9700 の DV データ（D-PRS）は Android ではまだ使えません' : 'USB のシリアルの口が見つかりません');
+        if (n == null) { const e = new Error('USB のシリアルの口が見つかりません'); e.noPort = true; throw e; }
         this.ctlIfc = n; this.dataIfc = n;
       } else {
         this.ctlIfc = this.port * 2; this.dataIfc = this.port * 2 + 1;
@@ -126,7 +131,7 @@ const Radio = (() => {
       if (!epIn || !epOut) throw new Error(`USB の口 ${this.dataIfc} はシリアルではありません`);
       this.epIn = epIn.endpointNumber; this.epOut = epOut.endpointNumber;
       this.inSize = epIn.packetSize || 64;
-      usbShared.users++; this.counted = true;
+      if (!this.own) { usbShared.users++; this.counted = true; }
       this.dev = dev; this.isOpen = true;
       try {
         for (const n of new Set([this.ctlIfc, this.dataIfc])) await dev.claimInterface(n);
@@ -177,6 +182,7 @@ const Radio = (() => {
         try { await this.dev.controlTransferOut({ requestType: 'vendor', recipient: 'interface', request: 0x00, value: 0x0000, index: this.dataIfc }); } catch (e) { /* 無視 */ }
       }
       for (const n of new Set([this.dataIfc, this.ctlIfc])) { try { await this.dev.releaseInterface(n); } catch (e) { /* 無視 */ } }
+      if (this.own) { try { await this.dev.close(); } catch (e) { /* 無視 */ } return; }
       if (this.counted) { usbShared.users = Math.max(0, usbShared.users - 1); this.counted = false; }
       await UsbSerial.release();
     }
@@ -405,10 +411,29 @@ const Radio = (() => {
     constructor({ log, onClose }) { this.log = log || (() => {}); this.onClose = onClose || (() => {}); this.port = null; this.writer = null; this.reader = null; this.demo = false; }
     get connected() { return !!(this.writer || this.demo); }
     // Android: WebUSB の DV データの口（IC-705 は口 2・3。CI-V と同じ機器を分け合う）
-    async openUsb(baud) {
-      const u = new UsbSerial(1, this.log);
+    // IC-9700（CP210x）で CI-V の機器に口が 1 つしかなければ、もう 1 台の CP210x を DV データにする。
+    // 許可済みでなければ、pick のとき（ボタンを押したとき）だけ選ぶ画面を出す
+    async openUsb(baud, pick) {
+      const end = () => { if (this.usb === u) this.close(); };
+      let u = new UsbSerial(1, this.log);
       this.usb = u;
-      await u.open(baud, () => {}, () => { if (this.usb === u) this.close(); });
+      try {
+        await u.open(baud, () => {}, end);
+      } catch (e) {
+        this.usb = null;
+        const civ = usbShared.dev;
+        if (!e.noPort || !civ || !isCp210x(civ)) throw e;
+        let dev = (await UsbSerial.known()).find((d) => isCp210x(d) && d !== civ);
+        if (!dev) {
+          if (!pick) throw new Error('IC-9700 の DV データは別の USB の口です。「USB で接続」を押して、CI-V と違うほう（同じ名前のもう一方）を選んでください');
+          dev = await UsbSerial.pick();
+          if (dev === civ) throw new Error('それは CI-V の口です。もう一度「USB で接続」を押して、もう一方を選んでください');
+          if (!isCp210x(dev)) throw new Error('IC-9700 の口（CI-V と同じ名前のもう一方）を選んでください');
+        }
+        u = new UsbSerial(0, this.log, dev);
+        this.usb = u;
+        await u.open(baud, () => {}, end);
+      }
       this.writer = { write: (bytes) => u.write(bytes), releaseLock() {} };
     }
     get isUsb() { return !!this.usb; }

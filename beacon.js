@@ -73,6 +73,7 @@ async function connect() {
     }
     if (radio.isIc9700 && $('addr').value.toUpperCase() === 'A4') { $('addr').value = 'A2'; log('IC-9700 なので CI-V アドレスを A2 にしました'); }
     radio.addr = radioAddr();
+    setDvUi();
     log(`接続しました（${$('baud').value} bps・アドレス ${$('addr').value.toUpperCase()}）`);
     setConnUi(true);
     await useRigAudio();
@@ -139,7 +140,8 @@ async function refreshFreq() {
 function setDvUi() {
   $('dvBtn').textContent = dvPort.connected ? '切断' : (useUsb() ? 'USB で接続' : 'COM に接続');
   $('dvNote').textContent = dvPort.demo ? 'デモ（電波は出ません）' : dvPort.isUsb ? 'USB で接続中' : dvPort.connected ? '接続中'
-    : useUsb() ? '「接続」で自動で接続します（接続されなければ押してください）' : 'IC-705 の「Serial Port B」（今は COM17）を選びます';
+    : useUsb() ? (radio.isIc9700 ? 'IC-9700 は「USB で接続」を押して、CI-V と違うほう（同じ名前のもう一方）を選びます' : '「接続」で自動で接続します（接続されなければ押してください）')
+    : radio.isIc9700 ? 'IC-9700 の 2 つ目の COM（番号の大きいほう）を選びます' : 'IC-705 の「Serial Port B」（今は COM17）を選びます';
 }
 
 function setConnUi(on) {
@@ -445,7 +447,7 @@ async function sendOnce(force, msgInfo) {
   let saved = null;
   try {
     const dprs = typeof force === 'boolean' ? force : isDprs();
-    if (dprs && !dvPort.connected) { log('送信しませんでした: D-PRS には「DV データ」の COM（COM17）に接続してください'); return false; }
+    if (dprs && !dvPort.connected) { log(`送信しませんでした: D-PRS には送信設定の「DV データ」で${useUsb() ? '「USB で接続」' : '「COM に接続」'}を押して接続してください`); return false; }
     // メッセージは位置が要らないので読まない（APRS は 2026-12-17-3 から、D-PRS は近いレピーターの自動選択をやめた 2026-12-17-13 から）
     const needPos = !msgInfo;
     const pos = needPos ? await readPosition() : { note: 'メッセージ' };
@@ -979,7 +981,7 @@ function init() {
   $('dvBtn').addEventListener('click', async () => {
     if (dvPort.connected) { await dvPort.close(); return; }
     try {
-      if (useUsb()) await dvPort.openUsb(Number($('baud').value));
+      if (useUsb()) await dvPort.openUsb(Number($('baud').value), true);
       else await dvPort.open(Number($('baud').value));
       log('DV データの COM に接続しました');
     } catch (e) { log(`DV データの COM に接続できませんでした（${e.message}）`); await dvPort.close(); }
