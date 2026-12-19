@@ -215,6 +215,31 @@ function preview() {
     : `${p.text}\n（音の長さ ${(p.samples.length / RATE).toFixed(2)} 秒）`;
 }
 
+// ---- 登録地点（5 か所。localStorage place.0〜4 に {name, lat, lon}。2026-12-19） ----
+const PLACE_N = 5;
+function loadPlace(i) { try { const v = JSON.parse(load(`place.${i}`, 'null')); return v && v.name != null ? v : null; } catch (e) { return null; } }
+function fillPlaces(keep) {
+  const sel = $('placeSel'), cur = keep != null ? keep : sel.value;
+  sel.innerHTML = '';
+  sel.appendChild(new Option('（選んでください）', ''));
+  for (let i = 0; i < PLACE_N; i++) {
+    const p = loadPlace(i);
+    sel.appendChild(new Option(`${i + 1}. ${p ? (p.name || '名前なし') : '（空き）'}`, String(i)));
+  }
+  sel.value = cur;
+}
+function usePlace() {
+  const v = $('placeSel').value;
+  if (v === '') { $('placeName').value = ''; return; }
+  const p = loadPlace(Number(v));
+  $('placeName').value = p ? p.name : '';
+  if (!p) return;
+  $('lat').value = p.lat; $('lon').value = p.lon;
+  $('src').value = 'fixed'; save('src', 'fixed');
+  savePos(); preview();
+  $('posNote').textContent = `登録地点「${p.name || '名前なし'}」`;
+}
+
 function savePos() {
   if (!$('keepPos').checked) return;
   save('lat', $('lat').value); save('lon', $('lon').value); save('keepPos', '1');
@@ -821,6 +846,27 @@ function init() {
   if (load('keepPos', '') === '1') { $('keepPos').checked = true; $('lat').value = load('lat', ''); $('lon').value = load('lon', ''); }
   $('keepPos').addEventListener('change', () => { if ($('keepPos').checked) savePos(); else ['lat', 'lon', 'keepPos'].forEach(forget); });
   for (const k of ['lat', 'lon']) $(k).addEventListener('input', () => { savePos(); preview(); });
+  // 登録地点
+  fillPlaces('');
+  $('placeSel').addEventListener('change', usePlace);
+  $('placeSaveBtn').addEventListener('click', () => {
+    const v = $('placeSel').value;
+    if (v === '') { $('posNote').textContent = '先に「登録地点」で番号を選んでください'; return; }
+    const lat = Number($('lat').value), lon = Number($('lon').value);
+    if ($('lat').value.trim() === '' || $('lon').value.trim() === '' || !(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) {
+      $('posNote').textContent = '緯度・経度を入れてから登録してください'; return;
+    }
+    const name = $('placeName').value.trim() || `地点 ${Number(v) + 1}`;
+    save(`place.${v}`, JSON.stringify({ name, lat: $('lat').value.trim(), lon: $('lon').value.trim() }));
+    fillPlaces(v); $('placeName').value = name;
+    $('posNote').textContent = `${Number(v) + 1} 番に「${name}」を登録しました`;
+  });
+  $('placeDelBtn').addEventListener('click', () => {
+    const v = $('placeSel').value;
+    if (v === '' || !loadPlace(Number(v))) { $('posNote').textContent = '消す登録地点を選んでください'; return; }
+    forget(`place.${v}`); fillPlaces(v); $('placeName').value = '';
+    $('posNote').textContent = `${Number(v) + 1} 番を消しました`;
+  });
   $('posBtn').addEventListener('click', async () => {
     $('posNote').textContent = '取得しています…';
     const p = await readPosition();

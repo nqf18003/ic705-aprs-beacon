@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IC-705 APRS</title>
-<link rel="stylesheet" href="style.css?v=2026-12-19-17">
+<link rel="stylesheet" href="style.css?v=2026-12-19-18">
 </head>
 <body>
 <main class="wide">
   <h1>IC-705 APRS</h1>
-  <p class="note">版 2026-12-19-17</p>
+  <p class="note">版 2026-12-19-18</p>
   <p class="note dbg"><b>デバッグ表示</b>（デモ・ログ・WAV 保存などを出しています）。<a href="beacon.html">ふだんのページへ</a></p>
   <div class="layout">
   <div class="colA">
@@ -181,6 +181,18 @@
         <div class="row"><button id="posBtn" type="button">位置情報を取得</button><span id="posNote" class="note"></span></div>
         <label class="check"><input id="keepPos" type="checkbox"> この位置情報を保存（この端末のブラウザーだけ）</label>
       </div>
+      <!-- 登録地点（2026-12-19 ユーザーの希望。TH-D75 の位置メモリーのように、名前を付けて 5 か所まで。自宅を近くの公園にずらす・GPS が使えないとき用。
+           この端末のブラウザーだけ（localStorage place.0〜4）。座標はコードに書かない） -->
+      <label for="placeSel">登録地点</label>
+      <div>
+        <select id="placeSel"></select>
+        <div class="row">
+          <input id="placeName" type="text" maxlength="20" placeholder="名前（例 近くの公園）">
+          <button id="placeSaveBtn" type="button">今の緯度・経度を登録</button>
+          <button id="placeDelBtn" type="button">消す</button>
+        </div>
+        <p class="note">選ぶと緯度・経度に入り、取得元が「下の緯度・経度」になります（この端末のブラウザーだけに保存）。</p>
+      </div>
     </div>
     <div class="row">
       <button id="nowBtn" type="button" class="tx" disabled>送信</button>
@@ -228,12 +240,12 @@
   </aside>
   </div>
 </main>
-<script src="aprs.js?v=2026-12-19-17"></script>
-<script src="radio.js?v=2026-12-19-17"></script>
-<script src="repeaters.js?v=2026-12-19-17"></script>
-<script src="aprsparse.js?v=2026-12-19-17"></script>
-<script src="beacon.js?v=2026-12-19-17"></script>
-<script src="rx.js?v=2026-12-19-17"></script>
-<script src="rxui.js?v=2026-12-19-17"></script>
+<script src="aprs.js?v=2026-12-19-18"></script>
+<script src="radio.js?v=2026-12-19-18"></script>
+<script src="repeaters.js?v=2026-12-19-18"></script>
+<script src="aprsparse.js?v=2026-12-19-18"></script>
+<script src="beacon.js?v=2026-12-19-18"></script>
+<script src="rx.js?v=2026-12-19-18"></script>
+<script src="rxui.js?v=2026-12-19-18"></script>
 </body>
 </html>
