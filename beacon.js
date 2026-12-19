@@ -514,6 +514,11 @@ async function transmit(p, note) {
 async function transmitDprs(p, note) {
   lastRep = null;
   if (radio.isIc9700 && !dvPort.isUsb && !dvPort.demo) log('IC-9700 の D-PRS はパソコンではまだ試していません（DV データの COM は 2 つ目・9600 bps。本体は USB (B)/DATA Function を DV Data に）');
+  // 受けたコールサインの自動出力（20 00 00）を ON にする。IC-9700 の CI-V リファレンス: 20 00 02 は「Auto DV RX Call signs」を読む命令で、
+  // 出力の設定は電源を切ると OFF に戻る。OFF のままだと IC-9700 は記録を空白のまま返すことがあった（2026-12-19）。
+  // ON にすると、DV の呼び出しを受けるたびに本体が 20 00 01 で知らせてくる（checkRepeaterReply で待ち受ける）。終わったら元に戻す
+  const autoWas = await radio.read([0x20, 0x00, 0x00], 600);
+  if (!(autoWas && autoWas[0] === 0x01)) await radio.cmdOk([0x20, 0x00, 0x00, 0x01]);
   // 送信の前に「最後に受けた DV のコールサイン」を読んでおく（あとで変わったかで、今回の返事かを見分ける）
   const before = await radio.read([0x20, 0x00, 0x02], 900);
   txStart();
@@ -532,6 +537,7 @@ async function transmitDprs(p, note) {
   }
   if (ok) lastRep = await checkRepeaterReply(before);
   if (ok && DEBUG && $('repAck').checked) await readRepeaterReply();
+  if (autoWas && autoWas[0] === 0x00) await radio.cmdOk([0x20, 0x00, 0x00, 0x00]);   // 元が OFF なら戻す
   const rep = chosenRepeater();
   if (ok) sentLog(`D-PRS ${p.line.trim()}　[${rep && tuneMode() !== 'off' ? rep[0] : '本体で選んだ局'}・${note}]`);
   return ok;
@@ -591,19 +597,30 @@ const REP_FAST_MS = 3000, REP_FAST_POLL_MS = 150;
 async function checkRepeaterReply(before) {
   const me = APRS.parseCall($('call').value);
   const start = Date.now();
-  let r = null, sawSig = false, sigAt = null;
-  for (;;) {
-    const st = await radio.read([0x20, 0x02, 0x02], 400);
-    if (st && st.length && (st[0] & 0x50) && !sawSig) { sawSig = true; sigAt = Date.now() - start; }
-    r = judgeRepeaterReply(await radio.read([0x20, 0x00, 0x02], 600), before, me);
-    if (r.mark === 'same' && sawSig) r = { mark: 'ok', text: `レピーター ${r.from} から応答がありました（記録は前と同じ中身ですが、送信のあと ${(sigAt / 1000).toFixed(1)} 秒で信号を受けました）` };
-    if (r.mark === 'ok' || Date.now() - start >= REP_WAIT_MS) break;
-    await sleep(Date.now() - start < REP_FAST_MS ? REP_FAST_POLL_MS : REP_POLL_MS);
-  }
-  r.text += `（${((Date.now() - start) / 1000).toFixed(1)} 秒${sawSig ? '' : '・信号は見ませんでした'}）`;
+  let r = null, sawSig = false, sigAt = null, pushed = null;
+  // 本体からの知らせ（20 00 01。自動出力を ON にしたとき、DV の呼び出しを受けるたびに来る）を待ち受ける
+  const prevTap = radio.tap;
+  radio.tap = (f) => { if (prevTap) prevTap(f); if (f.length > 8 && f[4] === 0x20 && f[5] === 0x00 && f[6] === 0x01) pushed = { b: f.slice(7, -1), at: Date.now() - start }; };
+  try {
+    for (;;) {
+      if (pushed) {
+        const p = pushed; pushed = null;
+        const pr = judgeRepeaterReply(p.b, null, me);   // 知らせは今受けたものなので、前と比べない
+        if (pr.mark === 'ok') { r = { mark: 'ok', text: `レピーター ${civText(p.b.slice(2, 10)).trim()} から応答がありました（${DV_FLAG2[p.b[1] & 7]}。送信のあと ${(p.at / 1000).toFixed(1)} 秒で本体から知らせ）` }; break; }
+      }
+      const st = await radio.read([0x20, 0x02, 0x02], 400);
+      if (st && st.length && (st[0] & 0x50) && !sawSig) { sawSig = true; sigAt = Date.now() - start; }
+      r = judgeRepeaterReply(await radio.read([0x20, 0x00, 0x02], 600), before, me);
+      if (r.mark === 'same' && sawSig) r = { mark: 'ok', text: `レピーター ${r.from} から応答がありました（記録は前と同じ中身ですが、送信のあと ${(sigAt / 1000).toFixed(1)} 秒で信号を受けました）` };
+      if (r.mark === 'ok' || Date.now() - start >= REP_WAIT_MS) break;
+      await sleep(Date.now() - start < REP_FAST_MS ? REP_FAST_POLL_MS : REP_POLL_MS);
+    }
+  } finally { radio.tap = prevTap; }
+  r.text += `（${((Date.now() - start) / 1000).toFixed(1)} 秒${sawSig || r.text.includes('知らせ') ? '' : '・信号は見ませんでした'}）`;
   log(r.text);
   return r;
 }
+
 function judgeRepeaterReply(b, before, me) {
   const t = (from, n) => (b ? civText(b.slice(from, from + n)).trim() : '');
   // IC-9700 は受けたコールサインを空白（20）で返し、レピーターの返事が読めない（2026-12-19 実機。aprs.fi には載った）

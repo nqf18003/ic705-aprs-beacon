@@ -478,8 +478,15 @@ const Radio = (() => {
     constructor(reply, is9700, sub144) {
       this.is9700 = is9700; this.sub144 = sub144; this.main = false;
       this.reply = (arr) => setTimeout(() => reply(new Uint8Array([0xFE, 0xFE, CTRL, 0xA4, ...arr, 0xFD])), 30);
+      this.notify = (arr) => reply(new Uint8Array([0xFE, 0xFE, 0x00, 0xA4, ...arr, 0xFD]));   // 本体からの知らせ（00 あて）
+      this.autoCall = false;
       this.hz = 145_000_000; this.tx = false; this.busyUntil = 0;
       this.mode = [0x05, 0x00, 0x01]; this.dup = 0x10; this.offset = [0x00, 0x00, 0x06]; this.calls = 'CQCQCQ                  ';
+    }
+    // レピーターの返事のコールサイン（IC-705・IC-9700 の CI-V リファレンスの並び。旗 00 02 = No reply）
+    replyCalls() {
+      const a = (s) => [...s].map((x) => x.charCodeAt(0));
+      return [0x00, 0x02, ...a('JP3YIN A'), ...a('    '), ...a('JA1ABC  '), ...a('JP3YIN A'), ...a('JP3YIN A')];
     }
     write(bytes) {
       const c = bytes.slice(4, -1);
@@ -511,18 +518,26 @@ const Radio = (() => {
       else if (c[0] === 0x1C && c[1] === 0x00 && c.length === 2) this.reply([0x1C, 0x00, this.tx ? 0x01 : 0x00]);
       else if (c[0] === 0x1C && c[1] === 0x00) {
         // 送信を終えたら、レピーターの返事を受けたことにする（電源を入れてから何も受けていなければ FF 埋め。2026-12-17）
-        if (this.tx && c[2] === 0x00 && this.mode && this.mode[0] === 0x17) { this.dvHeard = true; this.dvAt = Date.now(); }
+        if (this.tx && c[2] === 0x00 && this.mode && this.mode[0] === 0x17) {
+          this.dvHeard = true; this.dvAt = Date.now();
+          // 受けたコールサインの自動出力（20 00 00 01）が ON なら、レピーターの返事を受けたとき 20 00 01 で知らせる
+          if (this.autoCall) setTimeout(() => this.notify([0x20, 0x00, 0x01, ...this.replyCalls()]), 400);
+        }
         this.tx = c[2] === 0x01; this.reply([0xFB]);
+      }
+      else if (c[0] === 0x20 && c[1] === 0x00 && c[2] === 0x00) {
+        if (c.length === 3) this.reply([0x20, 0x00, 0x00, this.autoCall ? 0x01 : 0x00]);
+        else { this.autoCall = c[3] === 0x01; this.reply([0xFB]); }
       }
       else if (c[0] === 0x20 && c.length === 3 && c[2] === 0x02) {
         // 受けた DV の情報（IC-705 CI-V リファレンスの並び。中身はそれらしいもの）
         const a = (s) => [...s].map((x) => x.charCodeAt(0));
-        // IC-9700 の実機は、電源を入れて何も受けていないと空白（2026-12-19）。返事は 1.5 秒より遅れて入る見込み → デモは 2 秒後
-        const heard = this.dvHeard && (!this.is9700 || Date.now() - this.dvAt > 2000);
+        // IC-9700 の実機は、受けたコールサインの自動出力（20 00 00）が OFF だと空白のまま（と見ている。2026-12-19）。ON なら記録する
+        const heard = this.dvHeard && (!this.is9700 || this.autoCall);
         const none = this.is9700 ? [0x00, 0x00, ...new Array(36).fill(0x20)] : [0x00, 0x00, ...new Array(36).fill(0xFF)];
         // 受信の状態: 返事を受けている間（送信を止めて 0.2〜0.8 秒。実機は短いと見ている）は 信号あり＋声を受信中（50）、ほかは 00
         const sig = this.dvAt && Date.now() - this.dvAt > 200 && Date.now() - this.dvAt < 800 ? 0x50 : 0x00;
-        const data = c[1] === 0x00 ? (heard ? [0x00, 0x02, ...a('JP3YIN A'), ...a('    '), ...a('JA1ABC  '), ...a('JP3YIN A'), ...a('JP3YIN A')] : none)
+        const data = c[1] === 0x00 ? (heard ? this.replyCalls() : none)
           : c[1] === 0x01 ? [...a('DEMO REPLY          '), ...a('JP3YIN B'), ...a('    ')] : [sig];
         this.reply([0x20, c[1], 0x02, ...data]);
       }
