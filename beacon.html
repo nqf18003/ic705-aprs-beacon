@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IC-705 APRS</title>
-<link rel="stylesheet" href="style.css?v=2026-12-19-19">
+<link rel="stylesheet" href="style.css?v=2026-12-19-23">
 </head>
 <body>
 <main class="wide">
   <h1>IC-705 APRS</h1>
-  <p class="note">版 2026-12-19-19</p>
+  <p class="note">版 2026-12-19-23</p>
   <p class="note dbg"><b>デバッグ表示</b>（デモ・ログ・WAV 保存などを出しています）。<a href="beacon.html">ふだんのページへ</a></p>
   <div class="layout">
   <div class="colA">
@@ -66,8 +66,30 @@
   <details class="sec" id="sec2" open>
     <summary><h2>基本設定</h2></summary>
     <div class="grid">
-      <label for="call">コールサイン</label>
-      <input id="call" type="text" placeholder="例 JA1ABC-7" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <!-- コールサインは SSID なしで入れ、SSID は一覧から選ぶ（2026-12-19 ユーザーの希望）。
+           送るのに使う「コールサイン-SSID」は隠した #call に組み立てて入れる（ほかの部分は前のまま #call を読む） -->
+      <label for="callBase">コールサイン</label>
+      <input id="callBase" type="text" placeholder="例 JA1ABC" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <label for="ssid">SSID</label>
+      <select id="ssid">
+        <option value="0">なし（固定局・ふだんの局）</option>
+        <option value="1">-1（固定局の 2 台目・デジピーターなど）</option>
+        <option value="2">-2（固定局の 3 台目・デジピーターなど）</option>
+        <option value="3">-3（固定局の 4 台目など）</option>
+        <option value="4">-4（固定局の 5 台目など）</option>
+        <option value="5">-5（スマートフォン・ほかの通信路）</option>
+        <option value="6">-6（衛星・特別な運用）</option>
+        <option value="7">-7（ハンディ機・歩き）</option>
+        <option value="8">-8（船・2 台目の移動局）</option>
+        <option value="9">-9（車・移動局）</option>
+        <option value="10">-10（インターネット・EchoLink など）</option>
+        <option value="11">-11（気球・飛行機）</option>
+        <option value="12">-12（APRStt・一方向の追跡機）</option>
+        <option value="13">-13（気象局）</option>
+        <option value="14">-14（トラック）</option>
+        <option value="15">-15（そのほか・HF など）</option>
+      </select>
+      <input id="call" type="hidden">
       <label for="path">経路</label>
       <select id="path">
         <option value="">なし（デジピーターで中継しない）</option>
@@ -77,11 +99,11 @@
       <label for="sym">記号</label>
       <select id="sym">
         <option value="/[" selected>人（歩き）</option>
-        <option value="/;">キャンプ・移動運用</option>
         <option value="/>">車</option>
         <option value="/-">家</option>
         <option value="/b">自転車</option>
         <option value="/<">バイク</option>
+        <option value="/;">キャンプ・移動運用</option>
       </select>
       <label for="comment">コメント</label>
       <input id="comment" type="text" maxlength="43" placeholder="半角の英数字（43 文字まで）" spellcheck="false">
@@ -173,34 +195,31 @@
   <details class="sec" id="sec3" open>
     <summary><h2>位置情報</h2></summary>
     <div class="grid">
+      <!-- 取得元の横に「位置情報を取得」、緯度・経度は 1 行に（2026-12-19 ユーザーの希望） -->
       <label for="src">取得元</label>
-      <select id="src">
-        <option value="radio">無線機の GPS（IC-705）</option>
-        <option value="device">この端末の GPS</option>
-        <option value="fixed">下の緯度・経度</option>
-      </select>
-      <label for="lat">緯度</label>
-      <input id="lat" type="text" inputmode="decimal" placeholder="例 35.6812">
-      <label for="lon">経度</label>
-      <input id="lon" type="text" inputmode="decimal" placeholder="例 139.7671">
+      <div class="row posRow">
+        <select id="src">
+          <option value="radio">無線機の GPS（IC-705）</option>
+          <option value="device">この端末の GPS</option>
+          <option value="fixed">下の緯度・経度</option>
+        </select>
+        <button id="posBtn" type="button">位置情報を取得</button>
+      </div>
+      <label for="lat">緯度・経度</label>
+      <div class="row posRow">
+        <input id="lat" type="text" inputmode="decimal" placeholder="緯度 例 35.6812" aria-label="緯度">
+        <input id="lon" type="text" inputmode="decimal" placeholder="経度 例 139.7671" aria-label="経度">
+      </div>
       <span></span>
-      <div>
-        <div class="row"><button id="posBtn" type="button">位置情報を取得</button><span id="posNote" class="note"></span></div>
-        <label class="check"><input id="keepPos" type="checkbox"> この位置情報を保存（この端末のブラウザーだけ）</label>
-      </div>
-      <!-- 登録地点（2026-12-19 ユーザーの希望。TH-D75 の位置メモリーのように、名前を付けて 5 か所まで。自宅を近くの公園にずらす・GPS が使えないとき用。
-           この端末のブラウザーだけ（localStorage place.0〜4）。座標はコードに書かない） -->
-      <label for="placeSel">登録地点</label>
-      <div>
-        <select id="placeSel"></select>
-        <div class="row">
-          <input id="placeName" type="text" maxlength="20" placeholder="名前（例 近くの公園）">
-          <button id="placeSaveBtn" type="button">今の緯度・経度を登録</button>
-          <button id="placeDelBtn" type="button">消す</button>
-        </div>
-        <p class="note">選ぶと緯度・経度に入り、取得元が「下の緯度・経度」になります（この端末のブラウザーだけに保存）。</p>
-      </div>
+      <span id="posNote" class="note"></span>
     </div>
+    <!-- 登録地点（2026-12-19 ユーザーの希望。TH-D75 の位置メモリーのように 5 か所。操作は定型文と同じ: 押すと緯度・経度に入り、「保存」で今の緯度・経度を覚える（空なら消す）。
+         折り畳める（open.placeBox）。この端末のブラウザーだけ（localStorage place.0〜4）。座標はコードに書かない。「この位置情報を保存」は廃止） -->
+    <details class="sec sub" id="placeBox" open>
+      <summary><h3>登録地点</h3></summary>
+      <div id="places" class="tpls"></div>
+      <p class="note">押すと緯度・経度に入り、取得元が「下の緯度・経度」になります。「保存」で今の緯度・経度に名前を付けてその枠に覚えます（緯度・経度が空なら枠を空けます）。この端末のブラウザーだけに保存します。</p>
+    </details>
     <div class="row">
       <button id="nowBtn" type="button" class="tx" disabled>送信</button>
       <span class="freq" id="state">　</span>
@@ -247,12 +266,12 @@
   </aside>
   </div>
 </main>
-<script src="aprs.js?v=2026-12-19-19"></script>
-<script src="radio.js?v=2026-12-19-19"></script>
-<script src="repeaters.js?v=2026-12-19-19"></script>
-<script src="aprsparse.js?v=2026-12-19-19"></script>
-<script src="beacon.js?v=2026-12-19-19"></script>
-<script src="rx.js?v=2026-12-19-19"></script>
-<script src="rxui.js?v=2026-12-19-19"></script>
+<script src="aprs.js?v=2026-12-19-23"></script>
+<script src="radio.js?v=2026-12-19-23"></script>
+<script src="repeaters.js?v=2026-12-19-23"></script>
+<script src="aprsparse.js?v=2026-12-19-23"></script>
+<script src="beacon.js?v=2026-12-19-23"></script>
+<script src="rx.js?v=2026-12-19-23"></script>
+<script src="rxui.js?v=2026-12-19-23"></script>
 </body>
 </html>
