@@ -85,7 +85,7 @@ const Radio = (() => {
   // Windows の機器 ID は空白を _ に置き換えるので、本当の製造番号は「IC-9700 …… A」のように空白区切りの見込み（2026-12-20 Android で _ の形では見分けられなかった）
   const cpSide = (dev) => { const m = /(?:^|[\s_-])([AB])\s*$/i.exec(((dev && dev.serialNumber) || '').trim()); return m ? m[1].toUpperCase() : null; };
   // 案内用に製造番号の形だけ出す（数字は # に伏せる。空なら「読めません」）
-  const serialShape = (dev) => { const t = (dev && dev.serialNumber) || ''; return t ? `「${t.replace(/[0-9]/g, '#').replace(/ /g, '␣')}」` : '読めません'; };
+  const serialShape = (dev) => { const t = (dev && dev.serialNumber) || ''; return t ? `「${t.replace(/[0-9]/g, '#').replace(/ /g, '␣')}」` : L('読めません', '(unreadable)'); };
   class UsbSerial {
     // own: 分け合わない別の機器（IC-9700 の DV データの口が別の CP210x のとき）
     constructor(port, log, own) { this.port = port; this.log = log || (() => {}); this.own = own || null; this.dev = null; this.isOpen = false; this.counted = false; }
@@ -126,24 +126,24 @@ const Radio = (() => {
           .filter((i) => i.alternates[0].endpoints.some((e) => e.type === 'bulk'))
           .map((i) => i.interfaceNumber).sort((x, y) => x - y);
         const n = nums[this.port];
-        if (n == null) { const e = new Error('USB のシリアルの口が見つかりません'); e.noPort = true; throw e; }
+        if (n == null) { const e = new Error(L('USB のシリアルの口が見つかりません', 'No USB serial interface found')); e.noPort = true; throw e; }
         this.ctlIfc = n; this.dataIfc = n;
       } else {
         this.ctlIfc = this.port * 2; this.dataIfc = this.port * 2 + 1;
       }
       const ifc = dev.configuration.interfaces.find((i) => i.interfaceNumber === this.dataIfc);
-      if (!ifc) throw new Error(`USB の口 ${this.dataIfc} がありません`);
+      if (!ifc) throw new Error(L(`USB の口 ${this.dataIfc} がありません`, `USB interface ${this.dataIfc} not found`));
       const eps = ifc.alternates[0].endpoints;
       const epIn = eps.find((e) => e.type === 'bulk' && e.direction === 'in');
       const epOut = eps.find((e) => e.type === 'bulk' && e.direction === 'out');
-      if (!epIn || !epOut) throw new Error(`USB の口 ${this.dataIfc} はシリアルではありません`);
+      if (!epIn || !epOut) throw new Error(L(`USB の口 ${this.dataIfc} はシリアルではありません`, `USB interface ${this.dataIfc} is not a serial port`));
       this.epIn = epIn.endpointNumber; this.epOut = epOut.endpointNumber;
       this.inSize = epIn.packetSize || 64;
       if (!this.own) { usbShared.users++; this.counted = true; }
       this.dev = dev; this.isOpen = true;
       try {
         for (const n of new Set([this.ctlIfc, this.dataIfc])) await dev.claimInterface(n);
-      } catch (e) { await this.close(); throw new Error(`USB の口を使えません（ほかのアプリが使っていたら閉じてください。${e.message}）`); }
+      } catch (e) { await this.close(); throw new Error(L(`USB の口を使えません（ほかのアプリが使っていたら閉じてください。${e.message}）`, `Cannot use the USB port (close any other app that is using it. ${e.message})`)); }
       try {
         if (this.cp) {
           // CP210x はメーカー独自の命令（usbcheck と同じ。Linux の cp210x ドライバーの値）
@@ -162,8 +162,8 @@ const Radio = (() => {
           await ctl(0x22, 0x0000);      // DTR・RTS をオフ（USB SEND などで送信にならないように）
         }
       } catch (e) {
-        if (this.cp) { await this.close(); throw new Error(`IC-9700 の USB の口を開けませんでした（${e.message}）`); }
-        this.log(`USB の設定ができませんでした（${e.message}）。そのまま使います`);
+        if (this.cp) { await this.close(); throw new Error(L(`IC-9700 の USB の口を開けませんでした（${e.message}）`, `Could not open the IC-9700 USB port (${e.message})`)); }
+        this.log(L(`USB の設定ができませんでした（${e.message}）。そのまま使います`, `Could not configure USB (${e.message}). Using it as is`));
       }
       this.loop(onBytes, onEnd);
     }
@@ -174,15 +174,15 @@ const Radio = (() => {
           if (r.status === 'stall') { await this.dev.clearHalt('in', this.epIn); continue; }
           if (r.data && r.data.byteLength) onBytes(new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength));
         } catch (e) {
-          if (this.isOpen) { this.log(`USB が読めなくなりました（${e.message}）`); onEnd(); }
+          if (this.isOpen) { this.log(L(`USB が読めなくなりました（${e.message}）`, `USB can no longer be read (${e.message})`)); onEnd(); }
           return;
         }
       }
     }
     async write(u8) {
-      if (!this.isOpen) throw new Error('USB に接続していません');
+      if (!this.isOpen) throw new Error(L('USB に接続していません', 'Not connected via USB'));
       const r = await this.dev.transferOut(this.epOut, u8);
-      if (r.status !== 'ok') throw new Error(`USB に送れませんでした（${r.status}）`);
+      if (r.status !== 'ok') throw new Error(L(`USB に送れませんでした（${r.status}）`, `Could not send over USB (${r.status})`));
     }
     async close() {
       if (!this.isOpen) return;
@@ -220,8 +220,8 @@ const Radio = (() => {
       if (picked && isCp210x(devs[0]) && cpSide(devs[0]) !== 'A') {
         usbShared.pickNext = true;
         throw new Error(cpSide(devs[0]) === 'B'
-          ? 'それは IC-9700 の DV データの口です。もう一度「接続」を押して、もう一方を選んでください'
-          : `この USB 機器が IC-9700 の CI-V の口か分かりません（安全のため、確かめの命令も送りません。製造番号の形: ${serialShape(devs[0])}）。もう一方があればそちらを選んでください`);
+          ? L('それは IC-9700 の DV データの口です。もう一度「接続」を押して、もう一方を選んでください', 'That is the IC-9700 DV data port. Press "Connect" again and choose the other one')
+          : L(`この USB 機器が IC-9700 の CI-V の口か分かりません（安全のため、確かめの命令も送りません。製造番号の形: ${serialShape(devs[0])}）。もう一方があればそちらを選んでください`, `Cannot tell whether this USB device is the IC-9700 CI-V port (for safety, no test command is sent either. Serial number pattern: ${serialShape(devs[0])}). If there is another one, choose that`));
       }
       devs = devs.filter((d) => !isCp210x(d) || cpSide(d) === 'A');
       let err = null;
@@ -245,14 +245,14 @@ const Radio = (() => {
         for (const a of new Set([0xA2, keep])) { this.addr = a; if (await this.readFreq() != null) { ok = true; break; } }
         this.addr = keep;
         if (ok) return;
-        this.log('IC-9700 の CI-V の口ですが、返事がありません');
+        this.log(L('IC-9700 の CI-V の口ですが、返事がありません', 'This is the IC-9700 CI-V port, but there is no reply'));
         this.writer = null; this.usb = null;
         await u.close();
       }
       usbShared.pickNext = true;
       if (err) throw err;
-      throw new Error(devs.length ? 'IC-9700 から CI-V の返事がありません。本体の電源と CI-V アドレス（A2）を確かめて、もう一度「接続」を押してください'
-        : 'IC-9700 の CI-V の口が許可されていません。もう一度「接続」を押して、IC-9700 の口を選んでください（同じ名前が 2 つ出たら、違っていたら案内します）');
+      throw new Error(devs.length ? L('IC-9700 から CI-V の返事がありません。本体の電源と CI-V アドレス（A2）を確かめて、もう一度「接続」を押してください', 'No CI-V reply from the IC-9700. Check the power and the CI-V address (A2), then press "Connect" again')
+        : L('IC-9700 の CI-V の口が許可されていません。もう一度「接続」を押して、IC-9700 の口を選んでください（同じ名前が 2 つ出たら、違っていたら案内します）', 'The IC-9700 CI-V port has not been permitted. Press "Connect" again and choose the IC-9700 port (if two with the same name appear, you will be told if it is the wrong one)'));
     }
 
     async openSerial(baud) {
@@ -261,7 +261,7 @@ const Radio = (() => {
       this.isIc9700 = info.usbVendorId === 0x10C4;
       await this.port.open({ baudRate: baud, bufferSize: 4096 });
       // DTR・RTS はオフ（本体の USB SEND などに使われていると送信になってしまうため）
-      try { await this.port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch (e) { this.log(`DTR・RTS をオフにできませんでした（${e.message}）`); }
+      try { await this.port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch (e) { this.log(L(`DTR・RTS をオフにできませんでした（${e.message}）`, `Could not turn DTR/RTS off (${e.message})`)); }
       this.writer = this.port.writable.getWriter();
       this.reader = this.port.readable.getReader();
       this.readLoop();
@@ -274,7 +274,7 @@ const Radio = (() => {
           if (done) break;
           if (value && value.length) this.onBytes(value); else await sleep(20);
         }
-      } catch (e) { this.log(`読めなくなりました（${e.message}）`); }
+      } catch (e) { this.log(L(`読めなくなりました（${e.message}）`, `Can no longer read (${e.message})`)); }
       if (this.port) await this.close();
     }
 
@@ -282,7 +282,7 @@ const Radio = (() => {
     openDemo(kind, sub144) {
       this.demo = new DemoRadio((bytes) => this.onBytes(bytes), kind === '9700', !!sub144);
       this.isIc9700 = kind === '9700';
-      this.log(`デモの無線機${this.isIc9700 ? '（IC-9700）' : ''}に接続しました（電波は出ません）`);
+      this.log(L(`デモの無線機${this.isIc9700 ? '（IC-9700）' : ''}に接続しました（電波は出ません）`, `Connected to the demo radio${this.isIc9700 ? ' (IC-9700)' : ''} (no RF is transmitted)`));
     }
 
     async close() {
@@ -323,7 +323,7 @@ const Radio = (() => {
     async send(cmd) {
       const bytes = [0xFE, 0xFE, this.addr, CTRL, ...cmd, 0xFD];
       if (this.demo) return this.demo.write(bytes);
-      if (!this.writer) throw new Error('接続していません');
+      if (!this.writer) throw new Error(L('接続していません', 'Not connected'));
       await this.writer.write(new Uint8Array(bytes));
     }
 
@@ -333,7 +333,7 @@ const Radio = (() => {
         const w = { match, resolve };
         this.waiters.push(w);
         setTimeout(() => { if (this.waiters.includes(w)) { this.waiters = this.waiters.filter((x) => x !== w); resolve(null); } }, ms);
-        this.send(cmd).catch((e) => { this.log(`送れませんでした（${e.message}）`); });
+        this.send(cmd).catch((e) => { this.log(L(`送れませんでした（${e.message}）`, `Could not send (${e.message})`)); });
       });
     }
 
@@ -445,10 +445,10 @@ const Radio = (() => {
         // DV データは製造番号の末尾が B の口だけ（A は CI-V）
         let dev = (await UsbSerial.known()).find((d) => isCp210x(d) && d !== civ && cpSide(d) === 'B');
         if (!dev) {
-          if (!pick) throw new Error('IC-9700 の DV データは別の USB の口です。「USB で接続」を押して、CI-V と違うほう（同じ名前のもう一方）を選んでください');
+          if (!pick) throw new Error(L('IC-9700 の DV データは別の USB の口です。「USB で接続」を押して、CI-V と違うほう（同じ名前のもう一方）を選んでください', 'The IC-9700 DV data is on a separate USB port. Press "Connect via USB" and choose the one that is not CI-V (the other one with the same name)'));
           dev = await UsbSerial.pick();
-          if (dev === civ || cpSide(dev) === 'A') throw new Error('それは CI-V の口です。もう一度「USB で接続」を押して、もう一方を選んでください');
-          if (!isCp210x(dev) || cpSide(dev) !== 'B') throw new Error(`IC-9700 の DV データの口か分かりません（製造番号の形: ${serialShape(dev)}）。CI-V と同じ名前のもう一方を選んでください`);
+          if (dev === civ || cpSide(dev) === 'A') throw new Error(L('それは CI-V の口です。もう一度「USB で接続」を押して、もう一方を選んでください', 'That is the CI-V port. Press "Connect via USB" again and choose the other one'));
+          if (!isCp210x(dev) || cpSide(dev) !== 'B') throw new Error(L(`IC-9700 の DV データの口か分かりません（製造番号の形: ${serialShape(dev)}）。CI-V と同じ名前のもう一方を選んでください`, `Cannot tell whether this is the IC-9700 DV data port (serial number pattern: ${serialShape(dev)}). Choose the other one with the same name as CI-V`));
         }
         u = new UsbSerial(0, this.log, dev);
         this.usb = u;
@@ -471,7 +471,7 @@ const Radio = (() => {
     openDemo() { this.demo = true; this.sentText = ''; }
     async write(text) {
       if (this.demo) { this.sentText += text; return; }
-      if (!this.writer) throw new Error('DV データの COM ポートに接続していません');
+      if (!this.writer) throw new Error(L('DV データの COM ポートに接続していません', 'Not connected to the DV data COM port'));
       await this.writer.write(new Uint8Array([...text].map((c) => c.charCodeAt(0) & 0x7F)));
     }
     async close() {
@@ -573,9 +573,9 @@ const Radio = (() => {
       try {
         const s = await navigator.mediaDevices.getUserMedia({ audio: true });
         s.getTracks().forEach((t) => t.stop());
-      } catch (e) { this.log(`マイクの許可がないので、名前が出ないことがあります（${e.name}）`); }
+      } catch (e) { this.log(L(`マイクの許可がないので、名前が出ないことがあります（${e.name}）`, `Without microphone permission, device names may not be shown (${e.name})`)); }
       const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audiooutput' && d.deviceId && d.deviceId !== 'default');
-      return devs.map((d) => ({ id: d.deviceId, label: d.label || `（名前なし ${d.deviceId.slice(0, 6)}）` }));
+      return devs.map((d) => ({ id: d.deviceId, label: d.label || L(`（名前なし ${d.deviceId.slice(0, 6)}）`, `(no name ${d.deviceId.slice(0, 6)})`) }));
     }
 
     stop() {
@@ -589,11 +589,11 @@ const Radio = (() => {
       const a = new Audio(url);
       a.volume = this.volume;
       if (this.devId && a.setSinkId) {
-        try { await a.setSinkId(this.devId); } catch (e) { this.log(`出力先を選べませんでした（${e.name}）。既定の出力先に出します`); }
+        try { await a.setSinkId(this.devId); } catch (e) { this.log(L(`出力先を選べませんでした（${e.name}）。既定の出力先に出します`, `Could not select the output device (${e.name}). Using the default output`)); }
       }
       this.current = a;
       const done = new Promise((r) => a.addEventListener('ended', r, { once: true }));
-      try { await a.play(); } catch (e) { this.log(`音を出せませんでした（${e.message}）`); this.current = null; URL.revokeObjectURL(url); return false; }
+      try { await a.play(); } catch (e) { this.log(L(`音を出せませんでした（${e.message}）`, `Could not play audio (${e.message})`)); this.current = null; URL.revokeObjectURL(url); return false; }
       await done;
       if (this.current === a) this.current = null;
       URL.revokeObjectURL(url);

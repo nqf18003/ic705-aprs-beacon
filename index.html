@@ -9,35 +9,40 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="theme-color" content="#16181c">
-<link rel="stylesheet" href="style.css?v=2026-12-20-3">
+<link rel="stylesheet" href="style.css?v=2026-12-20-4">
+<script src="i18n.js?v=2026-12-20-4"></script>
 </head>
 <body>
 <main class="wide">
-  <h1>IC-705 APRS</h1>
-  <p class="note">版 2026-12-20-3</p>
-  <p class="note dbg"><b>デバッグ表示</b>（デモ・ログ・WAV 保存などを出しています）。<a href="./">ふだんのページへ</a></p>
+  <div class="row titleRow">
+    <h1>IC-705 APRS</h1>
+    <!-- 日本語・英語の切り替え（2026-12-20。i18n.js） -->
+    <select id="lang" aria-label="Language / 言語"><option value="ja">日本語</option><option value="en">English</option></select>
+  </div>
+  <p class="note"><span data-en="Version">版</span> 2026-12-20-4</p>
+  <p class="note dbg" data-en="<b>Debug view</b> (shows demo, logs, WAV save, etc.). <a href=&quot;./&quot;>Back to the normal page</a>"><b>デバッグ表示</b>（デモ・ログ・WAV 保存などを出しています）。<a href="./">ふだんのページへ</a></p>
   <div class="layout">
   <div class="colA">
   <details class="sec" id="sec1" open>
-    <summary><h2>無線機</h2></summary>
-    <h3>接続</h3>
+    <summary><h2 data-en="Radio">無線機</h2></summary>
+    <h3 data-en="Connection">接続</h3>
     <div class="row">
-      <label for="via">接続方法</label>
+      <label for="via" data-en="Method">接続方法</label>
       <select id="via">
-        <option value="auto">自動（Android は USB、パソコンは COM）</option>
-        <option value="serial">COM（Web Serial。パソコン）</option>
-        <option value="usb">USB 直接（WebUSB。Android）</option>
+        <option value="auto" data-en="Auto (USB on Android, COM on PC)">自動（Android は USB、パソコンは COM）</option>
+        <option value="serial" data-en="COM (Web Serial, PC)">COM（Web Serial。パソコン）</option>
+        <option value="usb" data-en="USB direct (WebUSB, Android)">USB 直接（WebUSB。Android）</option>
       </select>
     </div>
     <div class="row">
-      <label for="baud">速度</label>
+      <label for="baud" data-en="Speed">速度</label>
       <select id="baud"></select>
-      <label for="addr">CI-V アドレス</label>
+      <label for="addr" data-en="CI-V address">CI-V アドレス</label>
       <input id="addr" type="text" value="A4" size="3" maxlength="2" spellcheck="false">
-      <button id="connBtn" type="button">接続</button>
-      <button id="demoBtn" type="button" class="dbg">デモ</button>
-      <button id="demo9700Btn" type="button" class="dbg">デモ（IC-9700）</button>
-      <label class="dbg"><input id="demoSub144" type="checkbox"> サブが 144 MHz 帯</label>
+      <button id="connBtn" type="button" data-en="Connect">接続</button>
+      <button id="demoBtn" type="button" class="dbg" data-en="Demo">デモ</button>
+      <button id="demo9700Btn" type="button" class="dbg" data-en="Demo (IC-9700)">デモ（IC-9700）</button>
+      <label class="dbg"><input id="demoSub144" type="checkbox"> <span data-en="Sub band on 144 MHz">サブが 144 MHz 帯</span></label>
     </div>
     <p class="note" id="serialNote"></p>
     <div class="row">
@@ -45,73 +50,73 @@
       <span class="note" id="freqNote"></span>
     </div>
 
-    <h3>出力（送信の音）</h3>
+    <h3 data-en="Output (TX audio)">出力（送信の音）</h3>
     <div class="row">
-      <button id="devBtn" type="button">出力先の一覧</button>
-      <select id="devSel" aria-label="出力先"><option value="">既定の出力先</option></select>
+      <button id="devBtn" type="button" data-en="List outputs">出力先の一覧</button>
+      <select id="devSel" aria-label="出力先" data-en-aria-label="Output device"><option value="" data-en="Default output">既定の出力先</option></select>
     </div>
 
-    <h3>入力（受信の音）</h3>
+    <h3 data-en="Input (RX audio)">入力（受信の音）</h3>
     <div class="row">
-      <button id="rxListBtn" type="button">入力元の一覧</button>
-      <select id="rxDev" aria-label="入力元"><option value="">既定の入力元</option></select>
+      <button id="rxListBtn" type="button" data-en="List inputs">入力元の一覧</button>
+      <select id="rxDev" aria-label="入力元" data-en-aria-label="Input device"><option value="" data-en="Default input">既定の入力元</option></select>
     </div>
-    <p class="note">出力先・入力元には、無線機の USB の音（名前は「USB Audio CODEC」）を選びます。名前が出ないときは「出力先の一覧」「入力元の一覧」を押します。Android では出力先は既定のままで無線機へ出ます。</p>
+    <p class="note" data-en="For output and input, choose the radio's USB audio (named &quot;USB Audio CODEC&quot;). If the names are not shown, press &quot;List outputs&quot; / &quot;List inputs&quot;. On Android, leave the output at the default; the audio goes to the radio.">出力先・入力元には、無線機の USB の音（名前は「USB Audio CODEC」）を選びます。名前が出ないときは「出力先の一覧」「入力元の一覧」を押します。Android では出力先は既定のままで無線機へ出ます。</p>
     <div class="dbg">
       <div class="row">
-        <label class="check"><input id="rxMon" type="checkbox"> モニター（受信の音をこの端末で鳴らす）</label>
-        <select id="rxOut" aria-label="モニターの出力先"><option value="">既定の出力先</option></select>
+        <label class="check"><input id="rxMon" type="checkbox"> <span data-en="Monitor (play RX audio on this device)">モニター（受信の音をこの端末で鳴らす）</span></label>
+        <select id="rxOut" aria-label="モニターの出力先" data-en-aria-label="Monitor output"><option value="" data-en="Default output">既定の出力先</option></select>
       </div>
-      <p class="note">Android では IC-705 の接続中はモニターが鳴りません。</p>
+      <p class="note" data-en="On Android, the monitor does not play while the IC-705 is connected.">Android では IC-705 の接続中はモニターが鳴りません。</p>
     </div>
   </details>
   </div>
 
   <div class="colC">
   <details class="sec" id="sec2" open>
-    <summary><h2>基本設定</h2></summary>
+    <summary><h2 data-en="Basic settings">基本設定</h2></summary>
     <div class="grid">
       <!-- コールサインは SSID なしで入れ、SSID は一覧から選ぶ（2026-12-19 ユーザーの希望）。
            送るのに使う「コールサイン-SSID」は隠した #call に組み立てて入れる（ほかの部分は前のまま #call を読む） -->
-      <label for="callBase">コールサイン</label>
-      <input id="callBase" type="text" placeholder="例 JA1ABC" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <label for="callBase" data-en="Callsign">コールサイン</label>
+      <input id="callBase" type="text" placeholder="例 JA1ABC" data-en-placeholder="e.g. JA1ABC" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false">
       <label for="ssid">SSID</label>
       <select id="ssid">
-        <option value="0">なし（固定局・ふだんの局）</option>
-        <option value="1">-1（固定局の 2 台目・デジピーターなど）</option>
-        <option value="2">-2（固定局の 3 台目・デジピーターなど）</option>
-        <option value="3">-3（固定局の 4 台目など）</option>
-        <option value="4">-4（固定局の 5 台目など）</option>
-        <option value="5">-5（スマートフォン・ほかの通信路）</option>
-        <option value="6">-6（衛星・特別な運用）</option>
-        <option value="7">-7（ハンディ機・歩き）</option>
-        <option value="8">-8（船・2 台目の移動局）</option>
-        <option value="9">-9（車・移動局）</option>
-        <option value="10">-10（インターネット・EchoLink など）</option>
-        <option value="11">-11（気球・飛行機）</option>
-        <option value="12">-12（APRStt・一方向の追跡機）</option>
-        <option value="13">-13（気象局）</option>
-        <option value="14">-14（トラック）</option>
-        <option value="15">-15（そのほか・HF など）</option>
+        <option value="0" data-en="None (home / primary station)">なし（固定局・ふだんの局）</option>
+        <option value="1" data-en="-1 (2nd home station, digipeater, etc.)">-1（固定局の 2 台目・デジピーターなど）</option>
+        <option value="2" data-en="-2 (3rd home station, digipeater, etc.)">-2（固定局の 3 台目・デジピーターなど）</option>
+        <option value="3" data-en="-3 (4th home station, etc.)">-3（固定局の 4 台目など）</option>
+        <option value="4" data-en="-4 (5th home station, etc.)">-4（固定局の 5 台目など）</option>
+        <option value="5" data-en="-5 (smartphone, other networks)">-5（スマートフォン・ほかの通信路）</option>
+        <option value="6" data-en="-6 (satellite, special operations)">-6（衛星・特別な運用）</option>
+        <option value="7" data-en="-7 (handheld, walking)">-7（ハンディ機・歩き）</option>
+        <option value="8" data-en="-8 (boat, 2nd mobile)">-8（船・2 台目の移動局）</option>
+        <option value="9" data-en="-9 (car, mobile)">-9（車・移動局）</option>
+        <option value="10" data-en="-10 (Internet, EchoLink, etc.)">-10（インターネット・EchoLink など）</option>
+        <option value="11" data-en="-11 (balloon, aircraft)">-11（気球・飛行機）</option>
+        <option value="12" data-en="-12 (APRStt, one-way tracker)">-12（APRStt・一方向の追跡機）</option>
+        <option value="13" data-en="-13 (weather station)">-13（気象局）</option>
+        <option value="14" data-en="-14 (truck)">-14（トラック）</option>
+        <option value="15" data-en="-15 (other, HF, etc.)">-15（そのほか・HF など）</option>
       </select>
       <input id="call" type="hidden">
-      <label for="path">経路</label>
+      <label for="path" data-en="Path">経路</label>
       <select id="path">
-        <option value="">なし（デジピーターで中継しない）</option>
+        <option value="" data-en="None (no digipeating)">なし（デジピーターで中継しない）</option>
         <option value="WIDE1-1" selected>WIDE1-1</option>
         <option value="WIDE1-1,WIDE2-1">WIDE1-1,WIDE2-1</option>
       </select>
-      <label for="sym">記号</label>
+      <label for="sym" data-en="Symbol">記号</label>
       <select id="sym">
-        <option value="/[" selected>人（歩き）</option>
-        <option value="/>">車</option>
-        <option value="/-">家</option>
-        <option value="/b">自転車</option>
-        <option value="/<">バイク</option>
-        <option value="/;">キャンプ・移動運用</option>
+        <option value="/[" selected data-en="Person (walking)">人（歩き）</option>
+        <option value="/>" data-en="Car">車</option>
+        <option value="/-" data-en="House">家</option>
+        <option value="/b" data-en="Bicycle">自転車</option>
+        <option value="/<" data-en="Motorcycle">バイク</option>
+        <option value="/;" data-en="Camp / portable operation">キャンプ・移動運用</option>
       </select>
-      <label for="comment">コメント</label>
-      <input id="comment" type="text" maxlength="43" placeholder="半角の英数字（43 文字まで）" spellcheck="false">
+      <label for="comment" data-en="Comment">コメント</label>
+      <input id="comment" type="text" maxlength="43" placeholder="半角の英数字（43 文字まで）" data-en-placeholder="ASCII letters/digits (up to 43)" spellcheck="false">
       <label for="txd">TXDELAY</label>
       <div class="row"><select id="txd"><option>200</option><option selected>300</option><option>500</option><option>800</option></select> ms</div>
     </div>
@@ -120,77 +125,93 @@
 
   <!-- 送信設定・受信設定（1 つの欄）と受信メッセージも開け閉めできる（2026-12-19 ユーザーの希望。開け閉めは open.txrxSec・open.talkSec に覚える） -->
   <details class="sec" id="txrxSec" open>
-    <summary><h2>送信設定・受信設定</h2></summary>
-    <h3>送信設定</h3>
+    <summary><h2 data-en="TX / RX settings">送信設定・受信設定</h2></summary>
+    <h3 data-en="TX settings">送信設定</h3>
     <div class="row">
-      <label for="vol">音量</label>
+      <label for="vol" data-en="Volume">音量</label>
       <input id="vol" type="range" min="1" max="100" value="50">
       <span id="volVal">50%</span>
     </div>
-    <p class="note">おすすめ: IC-705 本体の「USB MOD Level」を 8%、上の音量を 50%、パソコン・スマホの音量（Android はメディアの音量）を最大にします。</p>
+    <p class="note" data-en="Recommended: set &quot;USB MOD Level&quot; on the IC-705 to 8%, the volume above to 50%, and the PC / phone volume (media volume on Android) to maximum.">おすすめ: IC-705 本体の「USB MOD Level」を 8%、上の音量を 50%、パソコン・スマホの音量（Android はメディアの音量）を最大にします。</p>
     <div class="grid">
-      <label for="kind">方式</label>
+      <!-- APRS の周波数（2026-12-20 ユーザーの依頼。国・地域ごとに違うため。英語版 Wikipedia「Automatic Packet Reporting System」の Sample APRS VHF frequencies と照らし合わせた） -->
+      <label for="aprsFreq" data-en="APRS freq.">APRS 周波数</label>
+      <div class="row posRow">
+        <select id="aprsFreq">
+          <option value="144.660" data-en="144.660 MHz (Japan)">144.660 MHz（日本）</option>
+          <option value="144.390" data-en="144.390 MHz (North America, Argentina, Chile, Colombia, Southeast Asia)">144.390 MHz（北米・アルゼンチン・チリ・コロンビア・東南アジア）</option>
+          <option value="144.800" data-en="144.800 MHz (Europe, South Africa, Russia)">144.800 MHz（ヨーロッパ・南アフリカ・ロシア）</option>
+          <option value="145.175" data-en="145.175 MHz (Australia)">145.175 MHz（オーストラリア）</option>
+          <option value="144.575" data-en="144.575 MHz (New Zealand)">144.575 MHz（ニュージーランド）</option>
+          <option value="144.640" data-en="144.640 MHz (China, Taiwan)">144.640 MHz（中国・台湾）</option>
+          <option value="144.930" data-en="144.930 MHz (Uruguay, Panama)">144.930 MHz（ウルグアイ・パナマ）</option>
+          <option value="145.570" data-en="145.570 MHz (Brazil)">145.570 MHz（ブラジル）</option>
+          <option value="other" data-en="Other (enter MHz)">その他（MHz を入力）</option>
+        </select>
+        <input id="aprsFreqOther" type="text" inputmode="decimal" maxlength="8" placeholder="例 144.930" data-en-placeholder="e.g. 144.930" aria-label="APRS の周波数（MHz）" data-en-aria-label="APRS frequency (MHz)" spellcheck="false" hidden>
+      </div>
+      <label for="kind" data-en="Method">方式</label>
       <select id="kind">
-        <option value="aprs">APRS（144.660 MHz・FM-D・音）</option>
-        <option value="dprs">D-PRS（D-STAR のレピーター・DV・文字）</option>
+        <option value="aprs" data-en="APRS (APRS frequency, FM-D, audio)">APRS（APRS 周波数・FM-D・音）</option>
+        <option value="dprs" data-en="D-PRS (D-STAR repeater, DV, text)">D-PRS（D-STAR のレピーター・DV・文字）</option>
       </select>
       <!-- 切り替え（2026-12-19 ユーザーの希望で 3 つから選ぶ形に。前はチェック 1 つ＝autoTune） -->
-      <label for="tuneMode">切り替え</label>
+      <label for="tuneMode" data-en="Switching">切り替え</label>
       <select id="tuneMode">
-        <option value="swap">送信の前に切り替え、送信後に戻す</option>
-        <option value="fix">144.660 MHz・FM-D に固定（ダイヤルなどを動かしても約 1 秒で戻す）</option>
-        <option value="off">切り替えない（無線機の今の設定のまま）</option>
+        <option value="swap" data-en="Switch before TX, restore after TX">送信の前に切り替え、送信後に戻す</option>
+        <option value="fix" data-en="Lock to the APRS frequency, FM-D (returns within about 1 s if the dial etc. is moved)">APRS 周波数・FM-D に固定（ダイヤルなどを動かしても約 1 秒で戻す）</option>
+        <option value="off" data-en="Do not switch (keep the radio's current settings)">切り替えない（無線機の今の設定のまま）</option>
       </select>
     </div>
-    <p class="note">無線機は VFO モードにしておきます。「固定」でも、D-PRS を送るときだけレピーターに切り替え、送信後に 144.660 MHz に戻します。</p>
+    <p class="note" data-en="Keep the radio in VFO mode. Even with &quot;Lock&quot;, sending D-PRS switches to the repeater only for that transmission and then returns to the APRS frequency.">無線機は VFO モードにしておきます。「固定」でも、D-PRS を送るときだけレピーターに切り替え、送信後に APRS 周波数に戻します。</p>
     <div id="dprsBox" hidden>
       <div class="grid">
-        <label for="rep">レピーター</label>
+        <label for="rep" data-en="Repeater">レピーター</label>
         <select id="rep"></select>
         <span></span>
         <div>
-          <div class="row"><button id="nearBtn" type="button">近いレピーターを探す</button></div>
-          <label class="check dbg"><input id="repAck" type="checkbox"> 送信後にレピーターの返事をくわしく読む（実験。動作ログに 16 進で出す）</label>
-          <p class="note" id="repNear">送信のあと、レピーターから応答があったかを表示します（そのぶん元の周波数に戻るのが数秒遅れます）。</p>
+          <div class="row"><button id="nearBtn" type="button" data-en="Find nearby repeaters">近いレピーターを探す</button></div>
+          <label class="check dbg"><input id="repAck" type="checkbox"> <span data-en="Read the repeater reply in detail after TX (experimental; hex in the activity log)">送信後にレピーターの返事をくわしく読む（実験。動作ログに 16 進で出す）</span></label>
+          <p class="note" id="repNear" data-en="After TX, shows whether the repeater replied (returning to the original frequency is delayed by a few seconds).">送信のあと、レピーターから応答があったかを表示します（そのぶん元の周波数に戻るのが数秒遅れます）。</p>
         </div>
-        <label>DV データ</label>
-        <div class="row"><button id="dvBtn" type="button">COM に接続</button><span id="dvNote" class="note">IC-705 の「Serial Port B」（CI-V とは別の、番号の大きいほうの COM）を選びます</span></div>
+        <label data-en="DV data">DV データ</label>
+        <div class="row"><button id="dvBtn" type="button" data-en="Connect COM">COM に接続</button><span id="dvNote" class="note" data-en="Choose the IC-705 &quot;Serial Port B&quot; (the COM port separate from CI-V, with the higher number)">IC-705 の「Serial Port B」（CI-V とは別の、番号の大きいほうの COM）を選びます</span></div>
       </div>
-      <p class="note">D-PRS には本体の設定が要ります。IC-705 は「USB(B)端子機能」を DVデータ、GPS TX Mode を OFF にします。IC-9700 は SET &gt; Connectors の「USB (B)/DATA Function」を DV Data、「DV Data/GPS Out Baud Rate」を 9600 にします。</p>
+      <p class="note" data-en="D-PRS needs settings on the radio. IC-705: set &quot;USB(B) Function&quot; to DV Data and GPS TX Mode to OFF. IC-9700: in SET &gt; Connectors, set &quot;USB (B)/DATA Function&quot; to DV Data and &quot;DV Data/GPS Out Baud Rate&quot; to 9600.">D-PRS には本体の設定が要ります。IC-705 は「USB(B)端子機能」を DVデータ、GPS TX Mode を OFF にします。IC-9700 は SET &gt; Connectors の「USB (B)/DATA Function」を DV Data、「DV Data/GPS Out Baud Rate」を 9600 にします。</p>
     </div>
-    <label class="check"><input id="rxAck" type="checkbox" checked> 自分あてのメッセージに ack（受け取りの知らせ）を返す（受信中で、送信許可にチェックがあるときだけ）</label>
-    <label class="check"><input id="txOk" type="checkbox"> 送信許可（周波数・出力・アンテナを確かめた）</label>
+    <label class="check"><input id="rxAck" type="checkbox" checked> <span data-en="Reply with ack (acknowledgment) to messages for me (only while receiving and &quot;TX allowed&quot; is checked)">自分あてのメッセージに ack（受け取りの知らせ）を返す（受信中で、送信許可にチェックがあるときだけ）</span></label>
+    <label class="check"><input id="txOk" type="checkbox"> <span data-en="TX allowed (I have checked frequency, power and antenna)">送信許可（周波数・出力・アンテナを確かめた）</span></label>
 
-    <h3>受信設定</h3>
-    <p class="note">「受信開始」を押すと、無線機を 144.660 MHz・FM-D・FIL1（送信と同じ）に切り替えて待ち受けます。</p>
+    <h3 data-en="RX settings">受信設定</h3>
+    <p class="note" data-en="Pressing &quot;Start RX&quot; switches the radio to the APRS frequency, FM-D, FIL1 (same as TX) and listens.">「受信開始」を押すと、無線機を APRS 周波数・FM-D・FIL1（送信と同じ）に切り替えて待ち受けます。</p>
     <div class="row">
-      <button id="rxStartBtn" type="button">受信開始</button>
-      <button id="rxStopBtn" type="button">受信停止</button>
-      <label for="rxLevel">入力レベル</label>
+      <button id="rxStartBtn" type="button" data-en="Start RX">受信開始</button>
+      <button id="rxStopBtn" type="button" data-en="Stop RX">受信停止</button>
+      <label for="rxLevel" data-en="Input level">入力レベル</label>
       <meter id="rxLevel" min="0" max="1" value="0"></meter>
       <span class="note" id="rxLevelText">　</span>
     </div>
     <!-- 動作ログの最新 1 行（「受信を開始しました」など。ログを隠していても理由が見えるように。2026-12-19 ユーザーの希望でここへ） -->
     <p class="lastlog" id="lastLog">　</p>
     <div class="row dbg">
-      <button id="rxDemoBtn" type="button">デモの音で受信</button>
-      <button id="rxSaveBtn" type="button">直前の 30 秒を保存（WAV）</button>
-      <span class="note">解読数 <span id="rxCount">0</span></span>
+      <button id="rxDemoBtn" type="button" data-en="Receive demo audio">デモの音で受信</button>
+      <button id="rxSaveBtn" type="button" data-en="Save last 30 s (WAV)">直前の 30 秒を保存（WAV）</button>
+      <span class="note"><span data-en="Decoded">解読数</span> <span id="rxCount">0</span></span>
     </div>
   </details>
 
   <section class="dbg">
-    <h2>受信ログ</h2>
+    <h2 data-en="RX log">受信ログ</h2>
     <pre id="rxAll" class="log"></pre>
   </section>
 
   <section class="dbg">
-    <h2>送信ログ</h2>
+    <h2 data-en="TX log">送信ログ</h2>
     <pre id="sent" class="log"></pre>
   </section>
 
   <section class="dbg">
-    <h2>動作ログ</h2>
+    <h2 data-en="Activity log">動作ログ</h2>
     <pre id="log" class="log"></pre>
   </section>
   </div>
@@ -198,22 +219,22 @@
   <!-- 右の列（2 列のとき）。1 列のときは左の列のあとに続く（2026-12-19 ユーザーの希望: 1 列は左→右の順） -->
   <aside class="side">
   <details class="sec" id="sec3" open>
-    <summary><h2>位置情報</h2></summary>
+    <summary><h2 data-en="Position">位置情報</h2></summary>
     <div class="grid">
       <!-- 取得元の横に「位置情報を取得」、緯度・経度は 1 行に（2026-12-19 ユーザーの希望） -->
-      <label for="src">取得元</label>
+      <label for="src" data-en="Source">取得元</label>
       <div class="row posRow">
         <select id="src">
-          <option value="radio">無線機の GPS（IC-705）</option>
-          <option value="device">この端末の GPS</option>
-          <option value="fixed">下の緯度・経度</option>
+          <option value="radio" data-en="Radio GPS (IC-705)">無線機の GPS（IC-705）</option>
+          <option value="device" data-en="This device's GPS">この端末の GPS</option>
+          <option value="fixed" data-en="Latitude/longitude below">下の緯度・経度</option>
         </select>
-        <button id="posBtn" type="button">位置情報を取得</button>
+        <button id="posBtn" type="button" data-en="Get position">位置情報を取得</button>
       </div>
-      <label for="lat">緯度・経度</label>
+      <label for="lat" data-en="Lat / Lon">緯度・経度</label>
       <div class="row posRow">
-        <input id="lat" type="text" inputmode="decimal" placeholder="緯度 例 35.6812" aria-label="緯度">
-        <input id="lon" type="text" inputmode="decimal" placeholder="経度 例 139.7671" aria-label="経度">
+        <input id="lat" type="text" inputmode="decimal" placeholder="緯度 例 35.6812" aria-label="緯度" data-en-placeholder="Lat e.g. 35.6812" data-en-aria-label="Latitude">
+        <input id="lon" type="text" inputmode="decimal" placeholder="経度 例 139.7671" aria-label="経度" data-en-placeholder="Lon e.g. 139.7671" data-en-aria-label="Longitude">
       </div>
       <span></span>
       <span id="posNote" class="note"></span>
@@ -221,62 +242,63 @@
     <!-- 登録地点（2026-12-19 ユーザーの希望。TH-D75 の位置メモリーのように 5 か所。操作は定型文と同じ: 押すと緯度・経度に入り、「保存」で今の緯度・経度を覚える（空なら消す）。
          折り畳める（open.placeBox）。この端末のブラウザーだけ（localStorage place.0〜4）。座標はコードに書かない。「この位置情報を保存」は廃止） -->
     <details class="sec sub" id="placeBox" open>
-      <summary><h3>登録地点</h3></summary>
+      <summary><h3 data-en="Saved locations">登録地点</h3></summary>
       <div id="places" class="tpls"></div>
-      <p class="note">枠を押すと、その地点の緯度・経度が入ります（取得元も「下の緯度・経度」になります）。「保存」で、今の緯度・経度に名前を付けてその枠に覚えます（緯度・経度が空のときは枠を空にします）。保存先はこの端末のブラウザーだけです。</p>
+      <p class="note" data-en="Tap a slot to fill in its latitude/longitude (the source also becomes &quot;Latitude/longitude below&quot;). &quot;Save&quot; stores the current latitude/longitude in that slot with a name (if latitude/longitude are empty, the slot is cleared). Saved only in this device's browser.">枠を押すと、その地点の緯度・経度が入ります（取得元も「下の緯度・経度」になります）。「保存」で、今の緯度・経度に名前を付けてその枠に覚えます（緯度・経度が空のときは枠を空にします）。保存先はこの端末のブラウザーだけです。</p>
     </details>
     <div class="row">
-      <button id="nowBtn" type="button" class="tx" disabled>送信</button>
+      <button id="nowBtn" type="button" class="tx" disabled data-en="Send">送信</button>
       <span class="freq" id="state">　</span>
     </div>
-    <pre id="pkt" class="pkt dbg">（コールサインと位置情報がそろうと、送信する文が出ます）</pre>
+    <pre id="pkt" class="pkt dbg" data-en="(The packet to send appears once callsign and position are set)">（コールサインと位置情報がそろうと、送信する文が出ます）</pre>
   </details>
 
   <details class="sec" id="msgBox" open>
-    <summary><h2>メッセージ送信</h2></summary>
+    <summary><h2 data-en="Send message">メッセージ送信</h2></summary>
     <div class="grid">
       <label for="msgTo">To</label>
       <input id="msgTo" type="text" list="msgToList" placeholder="APRS2SOTA" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="9">
       <label for="msgText">Message</label>
-      <input id="msgText" type="text" maxlength="67" placeholder="半角（67 文字まで）" autocomplete="off" spellcheck="false">
+      <input id="msgText" type="text" maxlength="67" placeholder="半角（67 文字まで）" data-en-placeholder="ASCII (up to 67)" autocomplete="off" spellcheck="false">
     </div>
     <datalist id="msgToList"><option value="APRS2SOTA"></option></datalist>
     <div class="row">
-      <button id="msgSendBtn" type="button" class="tx" disabled>送信</button>
+      <button id="msgSendBtn" type="button" class="tx" disabled data-en="Send">送信</button>
       <span class="note" id="msgState">　</span>
     </div>
-    <p class="note" id="testLinkRow" hidden><a id="testLink" href="#" target="_blank" rel="noopener">aprs.fi のメッセージ</a>（着くまで 1〜2 分）</p>
+    <p class="note" id="testLinkRow" hidden><a id="testLink" href="#" target="_blank" rel="noopener" data-en="Messages on aprs.fi">aprs.fi のメッセージ</a><span data-en=" (takes 1–2 minutes to arrive)">（着くまで 1〜2 分）</span></p>
     <!-- 定型文は別に開け閉めできる（2026-12-19 ユーザーの希望。2 列のとき受信メッセージの一覧を広く取れるように。開け閉めは open.tplBox に覚える） -->
     <details class="sec sub" id="tplBox" open>
-      <summary><h3>定型文</h3></summary>
+      <summary><h3 data-en="Templates">定型文</h3></summary>
       <div id="tpls" class="tpls"></div>
-      <p class="note">枠を押すと、その文が Message に入ります。「保存」で今の Message をその枠に覚えます（Message が空のときは初めの見本の文に戻します）。</p>
+      <p class="note" data-en="Tap a slot to put its text into Message. &quot;Save&quot; stores the current Message in that slot (if Message is empty, the slot returns to the default sample).">枠を押すと、その文が Message に入ります。「保存」で今の Message をその枠に覚えます（Message が空のときは初めの見本の文に戻します）。</p>
     </details>
-    <div class="row dbg"><button id="msgTestBtn" type="button">自分あての試しを入れる</button></div>
+    <div class="row dbg"><button id="msgTestBtn" type="button" data-en="Fill in a test to myself">自分あての試しを入れる</button></div>
   </details>
 
   <details class="sec talkSec" id="talkSec" open>
-    <summary><h2>受信メッセージ</h2></summary>
+    <summary><h2 data-en="Received messages">受信メッセージ</h2></summary>
     <div class="row">
-      <label for="talkView">表示</label>
+      <label for="talkView" data-en="Show">表示</label>
       <select id="talkView">
-        <option value="mine">自分あてのみ</option>
-        <option value="all">すべて（ほかの局の位置・気象・状態も）</option>
+        <option value="mine" data-en="Only messages for me">自分あてのみ</option>
+        <option value="all" data-en="All (other stations' position, weather, status too)">すべて（ほかの局の位置・気象・状態も）</option>
       </select>
     </div>
-    <div id="talk" class="talk"><p class="note">まだありません（受信するには「受信開始」）</p></div>
-    <p class="note">To＝自分が送ったメッセージ、From＝自分あてに届いたメッセージ。✓届いた＝相手から受け取りの知らせ（ack）が来た、↩ack＝こちらから ack を返した。「すべて」では同じ局は最新の 1 行にまとめ、距離・方角は位置情報の緯度・経度から出します。</p>
+    <div id="talk" class="talk"><p class="note" data-en="Nothing yet (press &quot;Start RX&quot; to receive)">まだありません（受信するには「受信開始」）</p></div>
+    <p class="note" data-en="To = message I sent, From = message received for me. ✓ delivered = the other station acknowledged (ack); ↩ack = I sent an ack back. In &quot;All&quot;, each station is shown as its latest line, and distance/direction are calculated from the latitude/longitude in Position.">To＝自分が送ったメッセージ、From＝自分あてに届いたメッセージ。✓届いた＝相手から受け取りの知らせ（ack）が来た、↩ack＝こちらから ack を返した。「すべて」では同じ局は最新の 1 行にまとめ、距離・方角は位置情報の緯度・経度から出します。</p>
   </details>
 
   </aside>
   </div>
 </main>
-<script src="aprs.js?v=2026-12-20-3"></script>
-<script src="radio.js?v=2026-12-20-3"></script>
-<script src="repeaters.js?v=2026-12-20-3"></script>
-<script src="aprsparse.js?v=2026-12-20-3"></script>
-<script src="beacon.js?v=2026-12-20-3"></script>
-<script src="rx.js?v=2026-12-20-3"></script>
-<script src="rxui.js?v=2026-12-20-3"></script>
+<script>applyLang();</script>
+<script src="aprs.js?v=2026-12-20-4"></script>
+<script src="radio.js?v=2026-12-20-4"></script>
+<script src="repeaters.js?v=2026-12-20-4"></script>
+<script src="aprsparse.js?v=2026-12-20-4"></script>
+<script src="beacon.js?v=2026-12-20-4"></script>
+<script src="rx.js?v=2026-12-20-4"></script>
+<script src="rxui.js?v=2026-12-20-4"></script>
 </body>
 </html>

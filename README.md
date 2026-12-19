@@ -26,6 +26,7 @@ IC-705 には APRS の機能がないので、ページが APRS の音（1200 bp
 - 左: **無線機**（接続・音の出力先と入力元）／**基本設定**（コールサイン・SSID・経路・記号・コメント）／**送信設定・受信設定**
 - 右: **位置情報**（取得と送信）／**メッセージ送信**（To・Message・定型文）／**受信メッセージ**
 - 見出しを押すと、その欄を開け閉めできます。
+- 右上の一覧で、画面の言葉を日本語・英語に切り替えられます（初めはブラウザーの言葉に合わせます）。
 
 ## はじめに IC-705 で設定すること
 1. MENU → SET → 外部端子 → MOD 入力 → **DATA MOD を USB** にします。
@@ -54,16 +55,17 @@ IC-705 には APRS の機能がないので、ページが APRS の音（1200 bp
 
 ## 送信設定
 - **音量**: おすすめは、USB MOD Level 8%・ページの音量 50%・端末の音量は最大です。
-- **方式**: APRS（144.660 MHz・FM-D・音）か D-PRS（D-STAR のレピーター）。位置情報もメッセージも、ここで選んだ方式で送信します。
+- **APRS 周波数**: 初めは日本の 144.660 MHz。海外では一覧（北米など 144.390・ヨーロッパなど 144.800・オーストラリア 145.175・ニュージーランド 144.575・中国と台湾 144.640・ウルグアイとパナマ 144.930・ブラジル 145.570）から選ぶか、「その他」で MHz を入れます。送信・固定・受信開始はこの周波数を使います。
+- **方式**: APRS（APRS 周波数・FM-D・音）か D-PRS（D-STAR のレピーター）。位置情報もメッセージも、ここで選んだ方式で送信します。
 - **切り替え**（無線機は VFO にしておきます）
-  - **送信の前に切り替え、送信後に戻す**（初め）: 送信のときだけ 144.660 MHz・FM-D にし、終わったら元の周波数・モードに戻します。
-  - **144.660 MHz・FM-D に固定**: 約 1 秒ごとに確かめ、ダイヤルなどで変わっても戻します。APRS で待ち受け続けるとき向けです。
+  - **送信の前に切り替え、送信後に戻す**（初め）: 送信のときだけ APRS 周波数・FM-D にし、終わったら元の周波数・モードに戻します。
+  - **APRS 周波数・FM-D に固定**: 約 1 秒ごとに確かめ、ダイヤルなどで変わっても戻します。APRS で待ち受け続けるとき向けです。
   - **切り替えない**: 無線機の今の設定のまま送信します。
 - **送信許可**: 周波数・出力・アンテナを確かめてからチェックします。チェックがないと送信しません。
 
 ## 受信する
 1. 「入力元」に IC-705 の USB の音を選んでおきます。
-2. 「受信設定」の **「受信開始」** を押します。IC-705 が 144.660 MHz・FM-D・FIL1 に切り替わり、待ち受けます。
+2. 「受信設定」の **「受信開始」** を押します。IC-705 が APRS 周波数（日本は 144.660 MHz）・FM-D・FIL1 に切り替わり、待ち受けます。
 3. 解読したパケットは右の **「受信メッセージ」** に出ます。
    - 「自分あてのみ」: 自分あてのメッセージ（From）と、送信したメッセージ（To）。
    - 「すべて」: ほかの局も 1 局 1 行で（種類・距離と方角・気象・コメント・どこを通って来たか）。距離と方角は「位置情報」の緯度・経度から出します。
@@ -117,14 +119,15 @@ IC-705 には APRS の機能がないので、ページが APRS の音（1200 bp
 
 # IC-705 APRS (English)
 
-**▶ Open the page: https://nqf18003.github.io/ic705-aprs-beacon/** (the page is in Japanese)
+**▶ Open the page: https://nqf18003.github.io/ic705-aprs-beacon/** (Japanese / English: choose the language at the top right of the page; it follows your browser language at first)
 
 An experimental web page that sends and receives APRS with an Icom IC-705 over one USB cable. The IC-705 has no APRS function, so the page makes the 1200 bps APRS audio, sends it to the radio over USB audio, and decodes the received audio.
 Unofficial, not related to Icom. An amateur radio license is required.
 
 - Supported: Chrome / Edge on a PC (Web Serial), Chrome on Android (WebUSB). IC-9700 also works on both (APRS and D-PRS). For IC-9700 D-PRS set USB (B)/DATA Function = DV Data, DV Data/GPS Out Baud Rate = 9600, and DV Data TX = PTT.
-- Send position and messages by APRS (144.660 MHz FM-D) or D-PRS (D-STAR repeater; shows whether the repeater replied).
-- Receive: decodes 144.660 MHz and lists stations; replies ack automatically to messages for you.
+- APRS frequency is selectable: 144.660 (Japan, default), 144.390 (North America, Argentina, Chile, Colombia, Southeast Asia), 144.800 (Europe, South Africa, Russia), 145.175 (Australia), 144.575 (New Zealand), 144.640 (China/Taiwan), 144.930 (Uruguay/Panama), 145.570 (Brazil), or any value you enter.
+- Send position and messages by APRS (FM-D on the selected frequency) or D-PRS (D-STAR repeater; shows whether the repeater replied).
+- Receive: decodes the APRS frequency and lists stations; replies ack automatically to messages for you.
 - Radio settings: DATA MOD = USB, USB MOD Level about 8%. On a PC, use Icom USB driver 1.91 or later and choose "IC-705 Serial Port A (CI-V)".
 - Add `?debug` to the URL for a demo radio (no RF).
 - Nothing is sent to outside services. Settings are stored only in this browser (localStorage).

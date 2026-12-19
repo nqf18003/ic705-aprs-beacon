@@ -7,44 +7,44 @@ const rx = { ctx: null, stream: null, node: null, demod: null, seen: new Map(), 
 const REC_SEC = 30;   // いつも直前の 30 秒を覚えておき、「保存」で WAV にする
 
 async function rxListInputs() {
-  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) { log('この端末は入力元の一覧を読めません'); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) { log(L('この端末は入力元の一覧を読めません', 'This device cannot list input devices')); return; }
   try {
     const s = await navigator.mediaDevices.getUserMedia({ audio: true });
     s.getTracks().forEach((tr) => tr.stop());
-  } catch (e) { log(`マイクの許可がないので、名前が出ないことがあります（${e.name}）`); }
+  } catch (e) { log(L(`マイクの許可がないので、名前が出ないことがあります（${e.name}）`, `Without microphone permission, device names may not be shown (${e.name})`)); }
   const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
   const sel = $('rxDev');
   // 無線機ごとに覚える（APRS のページは rigKey がある。IC-9700 は rxDev.9700）
   const key = typeof rigKey === 'function' ? rigKey('rxDev') : 'rxDev';
   const want9700 = typeof rigIs9700 === 'function' && rigIs9700();
   const keep = load(key, '');
-  sel.replaceChildren(new Option('既定の入力元', ''));
+  sel.replaceChildren(new Option(L('既定の入力元', 'Default input'), ''));
   for (const d of devs) {
     if (!d.deviceId || d.deviceId === 'default') continue;
-    sel.appendChild(new Option(d.label || `（名前なし ${d.deviceId.slice(0, 6)}）`, d.deviceId));
+    sel.appendChild(new Option(d.label || L(`（名前なし ${d.deviceId.slice(0, 6)}）`, `(no name ${d.deviceId.slice(0, 6)})`), d.deviceId));
   }
   // IC-705 は番号なしの USB、IC-9700 は「2- USB Audio CODEC」（このパソコン）
   const usb = devs.find((d) => d.deviceId && d.deviceId !== 'default' && /usb/i.test(d.label) && /^2-/.test(d.label.replace(/^[^(]*\(/, '')) === want9700);
   sel.value = devs.some((d) => d.deviceId === keep) ? keep : usb ? usb.deviceId : '';
-  if (!keep && usb) { save(key, usb.deviceId); log(`入力元に「${usb.label}」を選びました（ちがえば選び直してください）`); }
-  log(`入力元 ${devs.length} 個`);
+  if (!keep && usb) { save(key, usb.deviceId); log(L(`入力元に「${usb.label}」を選びました（ちがえば選び直してください）`, `Selected "${usb.label}" as the input (choose again if wrong)`)); }
+  log(L(`入力元 ${devs.length} 個`, `${devs.length} input device(s)`));
   // モニターの出し先（パソコンのスピーカーを選ぶ。IC-705 をつなぐと「いつもの出し先」が IC-705 になることがある）
   const outs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audiooutput');
   const os = $('rxOut');
   const keepOut = load('rxOut', '');
-  os.replaceChildren(new Option('既定の出力先', ''));
+  os.replaceChildren(new Option(L('既定の出力先', 'Default output'), ''));
   for (const d of outs) {
     if (!d.deviceId || d.deviceId === 'default') continue;
-    os.appendChild(new Option(d.label || `（名前なし ${d.deviceId.slice(0, 6)}）`, d.deviceId));
+    os.appendChild(new Option(d.label || L(`（名前なし ${d.deviceId.slice(0, 6)}）`, `(no name ${d.deviceId.slice(0, 6)})`), d.deviceId));
   }
   os.value = outs.some((d) => d.deviceId === keepOut) ? keepOut : '';
-  if (devs.some((d) => /usb audio codec/i.test(d.label))) log('「USB Audio CODEC」が無線機の受信の音です（無線機が 2 台なら、番号の付いていないほうが IC-705 のことが多い）');
+  if (devs.some((d) => /usb audio codec/i.test(d.label))) log(L('「USB Audio CODEC」が無線機の受信の音です（無線機が 2 台なら、番号の付いていないほうが IC-705 のことが多い）', '"USB Audio CODEC" is the radio\'s receive audio (with two radios, the one without a number is often the IC-705)'));
 }
 
 function rxShow(p, mine) {
   const d = new Date();
   // デモの音から出たものには「（デモ）」と付ける（本物の電波と見間違えないように。2026-12-16）
-  const t = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}${rx.demo ? '（デモ）' : ''}`;
+  const t = L(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}${rx.demo ? '（デモ）' : ''}`, `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}${rx.demo ? ' (demo)' : ''}`);
   const all = $('rxAll');
   all.textContent = `${t} ${p.text}\n` + all.textContent.slice(0, 20000);
   if (mine && $('rxMine')) $('rxMine').textContent = `${t} ${mine}\n` + $('rxMine').textContent;
@@ -63,7 +63,7 @@ function rxFrame(bytes) {
   rx.count++;
   $('rxCount').textContent = String(rx.count);
   // ページに係があれば、すべてのパケットを渡す（APRS のページの「受信メッセージ」の「すべて」。2026-12-19）
-  if (typeof window.rxOnFrame === 'function') { try { window.rxOnFrame(p); } catch (e) { log(`受信したものを表に出せませんでした（${e.message}）`); } }
+  if (typeof window.rxOnFrame === 'function') { try { window.rxOnFrame(p); } catch (e) { log(L(`受信したものを表に出せませんでした（${e.message}）`, `Could not show the received packet in the list (${e.message})`)); } }
   const me = APRS.parseCall($('call').value);
   // iGate がネットから流したもの（}…）は、中の送り主と中身で見る（APRS2SOTA の返事など。2026-12-17）
   const tp = RX.parseThirdParty(p.info);
@@ -71,11 +71,11 @@ function rxFrame(bytes) {
   const m = RX.parseMessage(tp ? tp.info : p.info);
   let mine = null;
   if (m && me && m.to.toUpperCase() === APRS.callText(me)) {
-    const via = tp ? `（${p.src} がネットから流したもの）` : '';
-    mine = m.ack ? `${from} から ack${m.ack}${via}`
-      : m.rej ? `${from} から rej${m.rej}${via}`
-        : `${from} から: ${m.body}${m.msgNo ? `（番号 ${m.msgNo}）` : ''}${via}`;
-    log(`${rx.demo ? '（デモ）' : ''}自分あてのメッセージ: ${mine}`);
+    const via = tp ? L(`（${p.src} がネットから流したもの）`, ` (relayed from the Internet by ${p.src})`) : '';
+    mine = m.ack ? L(`${from} から ack${m.ack}${via}`, `ack${m.ack} from ${from}${via}`)
+      : m.rej ? L(`${from} から rej${m.rej}${via}`, `rej${m.rej} from ${from}${via}`)
+        : L(`${from} から: ${m.body}${m.msgNo ? `（番号 ${m.msgNo}）` : ''}${via}`, `From ${from}: ${m.body}${m.msgNo ? ` (no. ${m.msgNo})` : ''}${via}`);
+    log(L(`${rx.demo ? '（デモ）' : ''}自分あてのメッセージ: ${mine}`, `${rx.demo ? '(demo) ' : ''}Message for me: ${mine}`));
   }
   rxShow(p, mine);
   // 自分あてなら、ページに係があれば知らせる（APRS のページ: やりとりに出し、ack を返す。音の試験ページには係がないので返さない）
@@ -87,10 +87,10 @@ function rxFrame(bytes) {
 async function rxStart() {
   if (rx.ctx) return;
   // ページに係があれば、受信の前に無線機を切り替える（APRS のページ: 144.660 MHz・FM-D・FIL1）
-  if (typeof window.rxBeforeStart === 'function') { try { await window.rxBeforeStart(); } catch (e) { log(`周波数・モードの切り替えで止まりました（${e.message}）`); } }
+  if (typeof window.rxBeforeStart === 'function') { try { await window.rxBeforeStart(); } catch (e) { log(L(`周波数・モードの切り替えで止まりました（${e.message}）`, `Stopped while switching frequency/mode (${e.message})`)); } }
   try {
     const devId = $('rxDev').value;
-    if (!devId) log('入力元が「既定の入力元」です。何も読めないときは「入力元の一覧」で IC-705 の USB の音を選んでください');
+    if (!devId) log(L('入力元が「既定の入力元」です。何も読めないときは「入力元の一覧」で IC-705 の USB の音を選んでください', 'The input is "Default input". If nothing is decoded, use "List inputs" to choose the radio\'s USB audio'));
     // 音の加工（エコー消し・雑音消し・自動の大きさ）は APRS の音を壊すので切る
     rx.stream = await navigator.mediaDevices.getUserMedia({ audio: {
       deviceId: devId ? { exact: devId } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
@@ -117,28 +117,28 @@ async function rxStart() {
     rx.meter = setInterval(() => {
       const v = Math.sqrt(rx.demod ? rx.demod.level : 0);
       $('rxLevel').value = Math.min(1, v * 3);
-      $('rxLevelText').textContent = v > 0.0001 ? `${(20 * Math.log10(v)).toFixed(0)} dB` : '音なし';
+      $('rxLevelText').textContent = v > 0.0001 ? `${(20 * Math.log10(v)).toFixed(0)} dB` : L('音なし', 'no audio');
     }, 200);
     const label = rx.stream.getAudioTracks()[0]?.label || '';
-    log(`受信を開始しました（${label || '既定の入力元'}・${rx.ctx.sampleRate} Hz）`);
+    log(L(`受信を開始しました（${label || '既定の入力元'}・${rx.ctx.sampleRate} Hz）`, `Started receiving (${label || 'default input'}, ${rx.ctx.sampleRate} Hz)`));
     $('rxStartBtn').disabled = true; $('rxStopBtn').disabled = false;
   } catch (e) {
-    log(`受信を開始できませんでした（${e.name || ''} ${e.message}）${rxErrorHint(e)}`);
+    log(L(`受信を開始できませんでした（${e.name || ''} ${e.message}）${rxErrorHint(e)}`, `Could not start receiving (${e.name || ''} ${e.message})${rxErrorHint(e)}`));
     await rxStop(true);
   }
 }
 
 async function rxSetOut() {
   const id = $('rxOut').value;
-  if (!rx.ctx || !rx.ctx.setSinkId) { if (id) log('この端末はモニターの出力先を選べません（既定の出力先で鳴らします）'); return; }
-  try { await rx.ctx.setSinkId(id || ''); } catch (e) { log(`モニターの出力先を選べませんでした（${e.name}）`); }
+  if (!rx.ctx || !rx.ctx.setSinkId) { if (id) log(L('この端末はモニターの出力先を選べません（既定の出力先で鳴らします）', 'This device cannot choose the monitor output (plays on the default output)')); return; }
+  try { await rx.ctx.setSinkId(id || ''); } catch (e) { log(L(`モニターの出力先を選べませんでした（${e.name}）`, `Could not select the monitor output (${e.name})`)); }
 }
 
 // 直前の 30 秒を WAV で保存する（ダウンロードのフォルダーへ）
 function rxSave() {
-  if (!rx.rec || !rx.ctx) { log('「受信開始」を押してから保存してください'); return; }
+  if (!rx.rec || !rx.ctx) { log(L('「受信開始」を押してから保存してください', 'Press "Start RX" before saving')); return; }
   const n = rx.recFull ? rx.rec.length : rx.recPos;
-  if (n < 100) { log('まだ音がありません'); return; }
+  if (n < 100) { log(L('まだ音がありません', 'No audio yet')); return; }
   const out = new Float32Array(n);
   if (rx.recFull) { out.set(rx.rec.subarray(rx.recPos)); out.set(rx.rec.subarray(0, rx.recPos), rx.rec.length - rx.recPos); }
   else out.set(rx.rec.subarray(0, n));
@@ -149,18 +149,18 @@ function rxSave() {
   const a = document.createElement('a');
   a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
-  log(`直前の ${(n / rx.ctx.sampleRate).toFixed(0)} 秒を保存しました: ${name}（ダウンロードのフォルダー）`);
+  log(L(`直前の ${(n / rx.ctx.sampleRate).toFixed(0)} 秒を保存しました: ${name}（ダウンロードのフォルダー）`, `Saved the last ${(n / rx.ctx.sampleRate).toFixed(0)} s: ${name} (in your Downloads folder)`));
 }
 
 // 受信を始められなかったときの直し方（2026-12-19 ユーザーの希望。Windows の Chrome でマイクが「ブロック」になっていて NotAllowedError が出た）
 function rxErrorHint(e) {
   const n = (e && e.name) || '', m = (e && e.message) || '';
   if (n === 'NotAllowedError' || n === 'SecurityError') {
-    if (/system/i.test(m)) return ' → Windows の「設定 → プライバシーとセキュリティ → マイク」で、マイクへのアクセスとデスクトップ アプリのアクセスをオンにしてください。';
-    return ' → アドレスバーの左のアイコンを押し、「マイク」を「許可」にしてから再読み込みしてください。';
+    if (/system/i.test(m)) return L(' → Windows の「設定 → プライバシーとセキュリティ → マイク」で、マイクへのアクセスとデスクトップ アプリのアクセスをオンにしてください。', ' → In Windows "Settings → Privacy & security → Microphone", turn on microphone access and "Let desktop apps access your microphone".');
+    return L(' → アドレスバーの左のアイコンを押し、「マイク」を「許可」にしてから再読み込みしてください。', ' → Click the icon at the left of the address bar, set "Microphone" to "Allow", then reload the page.');
   }
-  if (n === 'NotFoundError' || n === 'OverconstrainedError') return ' → 入力元が見つかりません。無線機の USB をつなぎ直し、「入力元の一覧」で選び直してください。';
-  if (n === 'NotReadableError' || n === 'AbortError') return ' → 入力元を使えませんでした。ほかのアプリ（WSJT-X など）が使っていないか確かめ、無線機の USB をつなぎ直してください。';
+  if (n === 'NotFoundError' || n === 'OverconstrainedError') return L(' → 入力元が見つかりません。無線機の USB をつなぎ直し、「入力元の一覧」で選び直してください。', ' → Input device not found. Reconnect the radio\'s USB and choose it again with "List inputs".');
+  if (n === 'NotReadableError' || n === 'AbortError') return L(' → 入力元を使えませんでした。ほかのアプリ（WSJT-X など）が使っていないか確かめ、無線機の USB をつなぎ直してください。', ' → Could not use the input device. Make sure no other app (such as WSJT-X) is using it, and reconnect the radio\'s USB.');
   return '';
 }
 
@@ -172,7 +172,7 @@ async function rxStop(quiet) {
   rx.demod = null; rx.mon = null;
   $('rxStartBtn').disabled = false; $('rxStopBtn').disabled = true;
   $('rxLevel').value = 0; $('rxLevelText').textContent = '　';
-  if (!quiet) log('受信を停止しました');
+  if (!quiet) log(L('受信を停止しました', 'Stopped receiving'));
 }
 
 // デモ: 作った音（位置 1 つと自分あてのメッセージ 1 つ）に雑音をのせて解読する。入り口も電波も使わない
@@ -194,7 +194,7 @@ function rxDemo() {
     d.push(all);
   }
   } finally { rx.demo = false; }
-  log(`（デモ）2 つの文を音にして解読しました（自分あて = ${APRS.callText(me)}）`);
+  log(L(`（デモ）2 つの文を音にして解読しました（自分あて = ${APRS.callText(me)}）`, `(demo) Encoded two packets as audio and decoded them (me = ${APRS.callText(me)})`));
 }
 
 function rxInit() {

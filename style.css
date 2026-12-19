@@ -83,6 +83,11 @@ details.sec > summary h3 { margin: 0; flex: 1; }
 main.wide { --ctl-h: 2.5rem; --mono: ui-monospace, "Cascadia Mono", Consolas, "BIZ UDGothic", monospace; }
 main.wide h1 { font-size: 1.25rem; font-weight: bold; margin: 4px 0 0; }
 main.wide h1 + .note { margin: 0 0 4px; }
+/* 題と言葉の切り替え（2026-12-20） */
+main.wide .titleRow { justify-content: space-between; flex-wrap: nowrap; margin: 4px 0 0; }
+main.wide .titleRow h1 { margin: 0; }
+main.wide .titleRow + .note { margin: 0 0 4px; }
+main.wide #lang { width: auto; }
 main.wide h2 { font-size: 1.0625rem; font-weight: bold; }
 main.wide h3 { font-size: 0.9375rem; font-weight: bold; color: var(--fg2); margin: 16px 0 8px; }
 main.wide details.sec > summary h2, main.wide details.sec > summary h3 { margin: 0; }

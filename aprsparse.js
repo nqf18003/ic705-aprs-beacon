@@ -3,31 +3,33 @@
 'use strict';
 
 (function (root) {
+  // 画面の言葉（日本語・英語）。i18n.js が無いとき（node の試験など）は日本語
+  const L = typeof root.L === 'function' ? root.L : (ja) => ja;
   const KT = 1.852, FT = 0.3048, MPH = 0.44704, IN100 = 0.254;
 
   // ---- 記号 → 絵文字と種類（aprs.fi の絵の代わり。主なものだけ。ないものは 📍） ----
   // 主表（/）
   const PRIMARY = {
-    '!': ['🚔', '警察'], '#': ['🔁', 'デジピーター'], '$': ['☎️', '電話'], '&': ['📶', 'ゲートウェイ'],
-    "'": ['✈️', '小型機'], '*': ['🛷', 'スノーモービル'], '+': ['➕', '赤十字'], '-': ['🏠', '固定局'],
-    ';': ['⛺', 'キャンプ'], '<': ['🏍️', 'バイク'], '=': ['🚆', '列車'], '>': ['🚗', '車'],
-    'E': ['👁️', '観測'], 'H': ['🏨', 'ホテル'], 'K': ['🏫', '学校'], 'O': ['🎈', '気球'],
-    'P': ['🚓', 'パトカー'], 'R': ['🚌', 'キャンピングカー'], 'U': ['🚌', 'バス'], 'X': ['🚁', 'ヘリ'],
-    'Y': ['⛵', 'ヨット'], '[': ['🚶', '人'], '^': ['✈️', '飛行機'], '_': ['🌡️', '気象局'],
-    'a': ['🚑', '救急車'], 'b': ['🚲', '自転車'], 'e': ['🐎', '馬'], 'f': ['🚒', '消防車'],
-    'g': ['🪂', 'グライダー'], 'h': ['🏥', '病院'], 'j': ['🚙', 'ジープ'], 'k': ['🚚', 'トラック'],
-    'l': ['💻', 'パソコン'], 'n': ['📍', 'ノード'], 'p': ['🐕', '犬'], 'r': ['📡', 'アンテナ'],
-    's': ['🚢', '船'], 'u': ['🚚', 'トラック'], 'v': ['🚐', 'バン'], 'x': ['🖥️', 'パソコン'],
-    'y': ['🏠', '固定局'], '/': ['🔴', '点'], '.': ['❓', '不明'],
+    '!': ['🚔', L('警察', 'Police')], '#': ['🔁', L('デジピーター', 'Digipeater')], '$': ['☎️', L('電話', 'Phone')], '&': ['📶', L('ゲートウェイ', 'Gateway')],
+    "'": ['✈️', L('小型機', 'Small aircraft')], '*': ['🛷', L('スノーモービル', 'Snowmobile')], '+': ['➕', L('赤十字', 'Red Cross')], '-': ['🏠', L('固定局', 'Home station')],
+    ';': ['⛺', L('キャンプ', 'Camp')], '<': ['🏍️', L('バイク', 'Motorcycle')], '=': ['🚆', L('列車', 'Train')], '>': ['🚗', L('車', 'Car')],
+    'E': ['👁️', L('観測', 'Observation')], 'H': ['🏨', L('ホテル', 'Hotel')], 'K': ['🏫', L('学校', 'School')], 'O': ['🎈', L('気球', 'Balloon')],
+    'P': ['🚓', L('パトカー', 'Police car')], 'R': ['🚌', L('キャンピングカー', 'RV')], 'U': ['🚌', L('バス', 'Bus')], 'X': ['🚁', L('ヘリ', 'Helicopter')],
+    'Y': ['⛵', L('ヨット', 'Yacht')], '[': ['🚶', L('人', 'Person')], '^': ['✈️', L('飛行機', 'Aircraft')], '_': ['🌡️', L('気象局', 'Weather station')],
+    'a': ['🚑', L('救急車', 'Ambulance')], 'b': ['🚲', L('自転車', 'Bicycle')], 'e': ['🐎', L('馬', 'Horse')], 'f': ['🚒', L('消防車', 'Fire truck')],
+    'g': ['🪂', L('グライダー', 'Glider')], 'h': ['🏥', L('病院', 'Hospital')], 'j': ['🚙', L('ジープ', 'Jeep')], 'k': ['🚚', L('トラック', 'Truck')],
+    'l': ['💻', L('パソコン', 'Computer')], 'n': ['📍', L('ノード', 'Node')], 'p': ['🐕', L('犬', 'Dog')], 'r': ['📡', L('アンテナ', 'Antenna')],
+    's': ['🚢', L('船', 'Ship')], 'u': ['🚚', L('トラック', 'Truck')], 'v': ['🚐', L('バン', 'Van')], 'x': ['🖥️', L('パソコン', 'Computer')],
+    'y': ['🏠', L('固定局', 'Home station')], '/': ['🔴', L('点', 'Dot')], '.': ['❓', L('不明', 'Unknown')],
   };
   // 副表（\ と重ね文字 0-9・A-Z）
   const ALTERNATE = {
-    '#': ['🔁', 'デジピーター'], '&': ['📶', 'ゲートウェイ'], '-': ['🏠', '固定局'], '>': ['🚗', '車'],
-    '^': ['✈️', '飛行機'], '_': ['🌡️', '気象局'], '*': ['❄️', '雪'], ':': ['🌫️', '霧'],
-    'O': ['🚀', 'ロケット'], 'T': ['⛈️', '雷雨'], 'k': ['🚙', '車'], 'n': ['🔺', '目印'],
-    's': ['🚢', '船'], 'u': ['🚚', 'トラック'], 'v': ['🚐', 'バン'], 'w': ['🌊', '浸水'],
-    'a': ['📻', 'ARES'], 'D': ['📻', 'D-STAR'], 'r': ['🚻', 'トイレ'], '[': ['☁️', '雲'],
-    'j': ['🚧', '工事'], 'h': ['🏪', '店'], 'R': ['🍴', '食堂'], 'L': ['💡', '灯台'],
+    '#': ['🔁', L('デジピーター', 'Digipeater')], '&': ['📶', L('ゲートウェイ', 'Gateway')], '-': ['🏠', L('固定局', 'Home station')], '>': ['🚗', L('車', 'Car')],
+    '^': ['✈️', L('飛行機', 'Aircraft')], '_': ['🌡️', L('気象局', 'Weather station')], '*': ['❄️', L('雪', 'Snow')], ':': ['🌫️', L('霧', 'Fog')],
+    'O': ['🚀', L('ロケット', 'Rocket')], 'T': ['⛈️', L('雷雨', 'Thunderstorm')], 'k': ['🚙', L('車', 'Car')], 'n': ['🔺', L('目印', 'Marker')],
+    's': ['🚢', L('船', 'Ship')], 'u': ['🚚', L('トラック', 'Truck')], 'v': ['🚐', L('バン', 'Van')], 'w': ['🌊', L('浸水', 'Flooding')],
+    'a': ['📻', 'ARES'], 'D': ['📻', 'D-STAR'], 'r': ['🚻', L('トイレ', 'Restroom')], '[': ['☁️', L('雲', 'Cloudy')],
+    'j': ['🚧', L('工事', 'Construction')], 'h': ['🏪', L('店', 'Shop')], 'R': ['🍴', L('食堂', 'Restaurant')], 'L': ['💡', L('灯台', 'Lighthouse')],
   };
   function symbolInfo(table, code) {
     if (!table || !code) return { emoji: '📍', label: '' };
@@ -38,7 +40,7 @@
     let lab = label;
     if (code === '&' && over === 'I') lab = 'iGate';
     else if (code === '&' && over === 'D') lab = 'D-STAR';
-    else if (code === '#' && over) lab = `デジピーター（${over}）`;
+    else if (code === '#' && over) lab = L(`デジピーター（${over}）`, `Digipeater (${over})`);
     return { emoji, label: lab, overlay: over };
   }
 
@@ -120,7 +122,7 @@
   function parsePosition(s, r) { return parsePlain(s, r) || parseCompressed(s, r); }
 
   // ---- Mic-E（` か '。あて先に緯度、中身に経度・速さ・向き・記号） ----
-  const MICE_STATUS = ['緊急', '優先', '特別', '任務中', '帰還中', '業務中', '移動中', ''];
+  const MICE_STATUS = [L('緊急', 'Emergency'), L('優先', 'Priority'), L('特別', 'Special'), L('任務中', 'Committed'), L('帰還中', 'Returning'), L('業務中', 'In service'), L('移動中', 'En route'), ''];
   function parseMicE(dest, info, r) {
     const d = dest.replace(/-\d+$/, '');
     if (d.length < 6 || info.length < 9) return false;
@@ -195,7 +197,7 @@
     if (r.kind === 'other' && !r.comment) r.comment = info.trim();
     const s = symbolInfo(r.table, r.code);
     r.emoji = r.kind === 'msg' ? '✉️' : r.kind === 'status' && !r.code ? '💬' : s.emoji;
-    r.label = r.kind === 'msg' ? 'メッセージ' : r.kind === 'wx' ? '気象局' : s.label;
+    r.label = r.kind === 'msg' ? L('メッセージ', 'Message') : r.kind === 'wx' ? L('気象局', 'Weather station') : s.label;
     return r;
   }
 
@@ -210,19 +212,19 @@
     const brg = (Math.atan2(y, x) / rad + 360) % 360;
     return { km, brg, dir: dirName(brg) };
   }
-  function dirName(deg) { return ['北', '北東', '東', '南東', '南', '南西', '西', '北西'][Math.round(deg / 45) % 8]; }
+  function dirName(deg) { return [L('北', 'N'), L('北東', 'NE'), L('東', 'E'), L('南東', 'SE'), L('南', 'S'), L('南西', 'SW'), L('西', 'W'), L('北西', 'NW')][Math.round(deg / 45) % 8]; }
 
   // 気象を短い文に
   function weatherText(wx) {
     if (!wx) return '';
     const a = [];
     if (wx.temp != null) a.push(`${wx.temp}℃`);
-    if (wx.wind != null) a.push(`風 ${wx.windDir != null ? dirName(wx.windDir) + ' ' : ''}${wx.wind} m/s${wx.gust != null ? `（最大 ${wx.gust}）` : ''}`);
-    if (wx.humidity != null) a.push(`湿度 ${wx.humidity}%`);
+    if (wx.wind != null) a.push(L(`風 ${wx.windDir != null ? dirName(wx.windDir) + ' ' : ''}${wx.wind} m/s${wx.gust != null ? `（最大 ${wx.gust}）` : ''}`, `Wind ${wx.windDir != null ? dirName(wx.windDir) + ' ' : ''}${wx.wind} m/s${wx.gust != null ? ` (gust ${wx.gust})` : ''}`));
+    if (wx.humidity != null) a.push(L(`湿度 ${wx.humidity}%`, `Humidity ${wx.humidity}%`));
     if (wx.pressure != null) a.push(`${wx.pressure} hPa`);
-    if (wx.rain1h != null) a.push(`雨 ${wx.rain1h} mm/時`);
-    else if (wx.rainToday != null) a.push(`雨 今日 ${wx.rainToday} mm`);
-    return a.join('・');
+    if (wx.rain1h != null) a.push(L(`雨 ${wx.rain1h} mm/時`, `Rain ${wx.rain1h} mm/h`));
+    else if (wx.rainToday != null) a.push(L(`雨 今日 ${wx.rainToday} mm`, `Rain today ${wx.rainToday} mm`));
+    return a.join(L('・', ', '));
   }
 
   const APRSP = { parse, symbolInfo, parseWeather, distance, dirName, weatherText };
