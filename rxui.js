@@ -11,7 +11,7 @@ async function rxListInputs() {
   try {
     const s = await navigator.mediaDevices.getUserMedia({ audio: true });
     s.getTracks().forEach((tr) => tr.stop());
-  } catch (e) { log(L(`マイクの許可がないので、名前が出ないことがあります（${e.name}）`, `Without microphone permission, device names may not be shown (${e.name})`)); }
+  } catch (e) { log(L(`マイクの許可がないので、名前が表示されないことがあります（${e.name}）`, `Without microphone permission, device names may not be shown (${e.name})`)); }
   const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
   const sel = $('rxDev');
   // 無線機ごとに覚える（APRS のページは rigKey がある。IC-9700 は rxDev.9700）
@@ -159,8 +159,8 @@ function rxErrorHint(e) {
     if (/system/i.test(m)) return L(' → Windows の「設定 → プライバシーとセキュリティ → マイク」で、マイクへのアクセスとデスクトップ アプリのアクセスをオンにしてください。', ' → In Windows "Settings → Privacy & security → Microphone", turn on microphone access and "Let desktop apps access your microphone".');
     return L(' → アドレスバーの左のアイコンを押し、「マイク」を「許可」にしてから再読み込みしてください。', ' → Click the icon at the left of the address bar, set "Microphone" to "Allow", then reload the page.');
   }
-  if (n === 'NotFoundError' || n === 'OverconstrainedError') return L(' → 入力元が見つかりません。無線機の USB をつなぎ直し、「入力元の一覧」で選び直してください。', ' → Input device not found. Reconnect the radio\'s USB and choose it again with "List inputs".');
-  if (n === 'NotReadableError' || n === 'AbortError') return L(' → 入力元を使えませんでした。ほかのアプリ（WSJT-X など）が使っていないか確かめ、無線機の USB をつなぎ直してください。', ' → Could not use the input device. Make sure no other app (such as WSJT-X) is using it, and reconnect the radio\'s USB.');
+  if (n === 'NotFoundError' || n === 'OverconstrainedError') return L(' → 入力元が見つかりません。無線機の USB を接続し直し、「入力元の一覧」で選び直してください。', ' → Input device not found. Reconnect the radio\'s USB and choose it again with "List inputs".');
+  if (n === 'NotReadableError' || n === 'AbortError') return L(' → 入力元を使えませんでした。ほかのアプリ（WSJT-X など）が使っていないか確かめ、無線機の USB を接続し直してください。', ' → Could not use the input device. Make sure no other app (such as WSJT-X) is using it, and reconnect the radio\'s USB.');
   return '';
 }
 

@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IC-705 APRS Quick Guide (receive, send your position)</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<!-- guide.html の英語版（2026-12-20 ユーザーの依頼）。図は guide/en/ の画面写真（本体を英語にして test/guide-shots.py の en で撮った。コールサインは例の JA1ABC、受信した局は架空、位置は東京駅の例）。
+     日本語版を直したら、こちらも合わせる。 -->
+<style>
+  :root { --bg: #16181c; --card: #22252b; --fg: #e8eaed; --fg2: #a5abb5; --accent: #4f9cf9; --red: #ff5252; --ok: #4caf50; --line: #343840; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.75 system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 16px 16px 48px; }
+  h1 { font-size: 1.4rem; margin: 8px 0 4px; }
+  h2 { font-size: 1.15rem; margin: 40px 0 12px; padding-left: 10px; border-left: 4px solid var(--accent); }
+  h3 { font-size: 1rem; margin: 24px 0 8px; color: var(--fg); }
+  p { margin: 8px 0; }
+  a { color: var(--accent); }
+  .lead { color: var(--fg2); margin: 0 0 16px; }
+  .open { display: inline-block; margin: 8px 0 4px; padding: 10px 18px; border-radius: 8px; background: var(--accent); color: #fff; font-weight: bold; text-decoration: none; }
+  .toc { background: var(--card); border-radius: 10px; padding: 12px 16px; margin: 16px 0; }
+  .toc ol { margin: 4px 0; padding-left: 1.4em; }
+  ol.steps { padding-left: 0; list-style: none; counter-reset: s; }
+  ol.steps > li { position: relative; padding-left: 40px; margin: 10px 0; }
+  ol.steps > li::before { content: attr(data-n); position: absolute; left: 0; top: 2px; width: 28px; height: 28px; border-radius: 50%; background: var(--red); color: #fff; font-weight: bold; text-align: center; line-height: 28px; font-size: 0.95rem; }
+  ol.steps > li.plain::before { background: var(--line); }
+  figure { margin: 12px 0 20px; }
+  figure img { display: block; width: 100%; max-width: 660px; height: auto; border-radius: 10px; border: 1px solid var(--line); }
+  figcaption { color: var(--fg2); font-size: 0.875rem; margin-top: 4px; }
+  .box { background: var(--card); border-radius: 10px; padding: 12px 16px; margin: 12px 0; }
+  .box.warn { border-left: 4px solid #f0a030; }
+  .box.ok { border-left: 4px solid var(--ok); }
+  .box ul, .box ol { margin: 4px 0; padding-left: 1.3em; }
+  b.k { color: #fff; background: #3a3f48; border-radius: 4px; padding: 0 6px; font-weight: normal; white-space: nowrap; }
+  code { font-family: ui-monospace, Consolas, monospace; background: #2b2f36; border-radius: 4px; padding: 0 4px; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 0.95rem; }
+  th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 8px; vertical-align: top; }
+  th { color: var(--fg2); font-weight: normal; white-space: nowrap; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  input[type=text] { height: 2.5rem; padding: 0 10px; border-radius: 6px; border: 1px solid var(--line); background: #2b2f36; color: var(--fg); font: 1rem ui-monospace, Consolas, monospace; width: 12em; }
+  .diagram { width: 100%; max-width: 660px; height: auto; display: block; }
+  .small { color: var(--fg2); font-size: 0.875rem; }
+  footer { margin-top: 48px; color: var(--fg2); font-size: 0.875rem; }
+  .lang { text-align: right; margin: 0; }
+</style>
+</head>
+<body>
+<main>
+  <p class="small lang"><a href="guide.html" lang="ja">日本語</a></p>
+  <h1>IC-705 APRS Quick Guide</h1>
+  <p class="lead">With the fewest settings, this guide shows in pictures how to (1) receive APRS and (2) send your position by APRS and check that it got through.</p>
+  <a class="open" href="./?lang=en" target="_blank" rel="noopener">Open IC-705 APRS</a>
+
+  <div class="toc">
+    <b>Steps in this guide</b>
+    <ol>
+      <li><a href="#prep">Preparation (first time only)</a></li>
+      <li><a href="#connect">Connect and enter your callsign</a></li>
+      <li><a href="#rx">(1) Receive APRS</a></li>
+      <li><a href="#tx">(2) Send your position and check the result</a></li>
+      <li><a href="#trouble">Troubleshooting</a></li>
+    </ol>
+    <p class="small">You do not need the other settings (D-PRS, messages, templates, saved locations, etc.). It works with the default values.</p>
+  </div>
+
+  <!-- ===================================================== -->
+  <h2 id="prep">1. Preparation (first time only)</h2>
+
+  <svg class="diagram" viewBox="0 0 660 190" role="img" aria-label="A phone or PC connected to the IC-705 with one USB cable">
+    <defs>
+      <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a5abb5"/></marker>
+    </defs>
+    <rect x="20" y="30" width="190" height="120" rx="12" fill="#22252b" stroke="#4f9cf9" stroke-width="2"/>
+    <text x="115" y="70" fill="#e8eaed" font-size="17" text-anchor="middle" font-weight="bold">Phone / PC</text>
+    <text x="115" y="96" fill="#a5abb5" font-size="14" text-anchor="middle">Open the page in</text>
+    <text x="115" y="118" fill="#a5abb5" font-size="14" text-anchor="middle">Chrome / Edge</text>
+    <rect x="450" y="30" width="190" height="120" rx="12" fill="#22252b" stroke="#4f9cf9" stroke-width="2"/>
+    <text x="545" y="70" fill="#e8eaed" font-size="17" text-anchor="middle" font-weight="bold">IC-705</text>
+    <text x="545" y="96" fill="#a5abb5" font-size="14" text-anchor="middle">Antenna</text>
+    <text x="545" y="118" fill="#a5abb5" font-size="14" text-anchor="middle">(144 MHz band)</text>
+    <line x1="216" y1="70" x2="444" y2="70" stroke="#a5abb5" stroke-width="2" marker-end="url(#ar)"/>
+    <line x1="444" y1="110" x2="216" y2="110" stroke="#a5abb5" stroke-width="2" marker-end="url(#ar)"/>
+    <text x="330" y="60" fill="#e8eaed" font-size="14" text-anchor="middle">CI-V commands, TX audio</text>
+    <text x="330" y="130" fill="#e8eaed" font-size="14" text-anchor="middle">Frequency, RX audio</text>
+    <text x="330" y="172" fill="#a5abb5" font-size="14" text-anchor="middle">One USB cable (no TNC or app needed)</text>
+  </svg>
+
+  <div class="box">
+    <b>Works on</b>: Chrome or Edge on a PC, and Chrome on Android. It does not work on iPhone, iPad, Firefox or Safari.
+  </div>
+
+  <h3>IC-705 settings (2 items)</h3>
+  <table>
+    <tr><th>MENU → SET → Connectors → MOD Input → DATA MOD</th><td><b>USB</b></td></tr>
+    <tr><th>USB MOD Level (in the same menu)</th><td><b>8%</b> (the IC-705's modulation input is very sensitive, so keep it low)</td></tr>
+  </table>
+  <p class="small">Leave the CI-V address at the default (A4), and keep the radio in VFO mode.</p>
+
+  <h3>Preparing your device</h3>
+  <ul>
+    <li><b>PC</b>: Install the Icom USB driver (<b>version 1.91 or later</b>).</li>
+    <li><b>Android</b>: Set the <b>media volume to maximum</b> (if it is low, the audio does not modulate the signal).</li>
+  </ul>
+
+  <div class="box warn">
+    <b>Outside Japan</b>: The pictures in this guide use 144.660 MHz (Japan). Choose your region's frequency in <b>APRS freq.</b> in the "TX / RX settings" section (for example 144.390 MHz in North America, 144.800 MHz in Europe). Everything below then uses that frequency.
+  </div>
+
+  <!-- ===================================================== -->
+  <h2 id="connect">2. Connect and enter your callsign</h2>
+  <p>Connect the IC-705 to your device with a USB cable and open the page. Use the "Radio" section at the top left.</p>
+  <figure>
+    <img src="guide/en/connect.png" width="646" height="607" alt="The Radio section. 1 Connect button, 2 frequency display, 3 output, 4 input are marked">
+    <figcaption>The "Radio" section (PC example)</figcaption>
+  </figure>
+  <ol class="steps">
+    <li data-n="1">Press <b class="k">Connect</b> and choose the IC-705 from the list that appears.
+      <br><span class="small">PC: "IC-705 Serial Port A (CI-V)" (if two are shown, choose the lower number). Android: choose the IC-705 and allow USB access.</span></li>
+    <li data-n="2">When the frequency is shown, the radio is connected.</li>
+    <li data-n="3"><b>Output</b> (TX audio): On a PC, press "List outputs" and choose <b>Speakers (USB Audio CODEC)</b>. <span class="small">On Android you do not need to choose.</span></li>
+    <li data-n="4"><b>Input</b> (RX audio): Press "List inputs" and choose the IC-705's USB audio, such as <b>Microphone (USB Audio CODEC)</b>. <span class="small">If asked for microphone permission, choose "Allow".</span></li>
+  </ol>
+  <figure>
+    <img src="guide/en/basic.png" width="646" height="373" alt="The Basic settings section. 5 callsign, 6 SSID are marked">
+    <figcaption>The "Basic settings" section (the callsign is an example)</figcaption>
+  </figure>
+  <ol class="steps">
+    <li data-n="5">Enter your <b>callsign</b> (without SSID, e.g. <code>JA1ABC</code>).</li>
+    <li data-n="6">Choose the <b>SSID</b>: <b>-7</b> for walking or a handheld, <b>-9</b> for a car.</li>
+  </ol>
+  <div class="box warn">
+    The <b>symbol</b> is the icon shown on maps such as aprs.fi. If you choose the wrong one, your station may appear as a different kind of station, such as an iGate or a D-STAR station. If you are not sure, choose <b>Person (walking)</b> (the default).
+  </div>
+  <p class="small">Path (WIDE1-1), comment and TXDELAY can stay at their defaults. The settings are saved on this device, so next time you only need to press "Connect".</p>
+
+  <!-- ===================================================== -->
+  <h2 id="rx">3. (1) Receive APRS</h2>
+  <figure>
+    <img src="guide/en/rx-start.png" width="646" height="675" alt="The TX / RX settings section. 1 Start RX button is marked">
+    <figcaption>The "TX / RX settings" section</figcaption>
+  </figure>
+  <ol class="steps">
+    <li data-n="1">Press <b class="k">Start RX</b>. The IC-705 switches automatically to the <b>APRS frequency, FM-D</b> and listens.
+      <br><span class="small">If the "Input level" bar moves, audio is coming in (APRS audio goes to USB regardless of the squelch).</span></li>
+  </ol>
+  <figure>
+    <img src="guide/en/rx-list.png" width="646" height="443" alt="The Received messages section. 2 Show set to All, 3 list of received stations are marked">
+    <figcaption>The "Received messages" section (the stations are fictional examples)</figcaption>
+  </figure>
+  <ol class="steps">
+    <li data-n="2">In "Received messages" on the right, set <b>Show</b> to <b>All</b>.</li>
+    <li data-n="3">Each received station is shown on one line: its type (🔁 digipeater, 🌡️ weather station, 🚗 car, etc.), the distance and direction from you, and the station it came through (path).</li>
+  </ol>
+  <div class="box ok">
+    Many stations send every few minutes to every few tens of minutes, so <b>wait a while</b> and they will appear. Distance and direction are calculated from the latitude/longitude in "Position".
+  </div>
+
+  <!-- ===================================================== -->
+  <h2 id="tx">4. (2) Send your position and check the result</h2>
+  <div class="box warn">
+    This transmits. Check the frequency (the APRS frequency), power and antenna first. An amateur radio license is required.
+  </div>
+  <figure>
+    <img src="guide/en/position.png" width="646" height="621" alt="The Position section. 1 Source, 2 Get position, 4 Send button, 5 Sent are marked">
+    <figcaption>The "Position" section at the top right (the position is an example near Tokyo Station)</figcaption>
+  </figure>
+  <ol class="steps">
+    <li data-n="1">Choose the <b>Source</b>: <b>This device's GPS</b> (a phone, etc.) or <b>Radio GPS (IC-705)</b>. <span class="small">To type it in, choose "Latitude/longitude below".</span></li>
+    <li data-n="2">Press <b class="k">Get position</b>; the latitude and longitude are filled in.</li>
+  </ol>
+  <figure>
+    <img src="guide/en/tx-ok.png" width="646" height="675" alt="The TX / RX settings section. 3 TX allowed checkbox is marked">
+    <figcaption>The "TX / RX settings" section (everything else at the defaults)</figcaption>
+  </figure>
+  <ol class="steps">
+    <li data-n="3">Check <b>TX allowed</b> (nothing is sent without it).</li>
+    <li data-n="4">Go back to the "Position" section and press <b class="k">Send</b>. The IC-705 switches to the APRS frequency, FM-D, transmits, and then returns to its original frequency and mode.</li>
+    <li data-n="5">When <b>Sent</b> is shown, the signal has been transmitted.</li>
+  </ol>
+
+  <h3>Check that it got through</h3>
+  <p>If a nearby iGate (a station that receives the signal and passes it to the Internet) hears you, your position appears on the aprs.fi map in 1–2 minutes.</p>
+  <p>Enter your <b>callsign-SSID</b> (e.g. <code>JA1ABC-7</code>) in the box below and press "See my position on aprs.fi" to check it on the aprs.fi map. <span class="small">This box exists only in this guide; it is not part of the app.</span></p>
+  <div class="box">
+    <div class="row">
+      <label for="call">Callsign-SSID</label>
+      <input id="call" type="text" placeholder="e.g. JA1ABC-7" autocapitalize="characters" spellcheck="false" maxlength="9">
+      <a id="aprsfi" href="https://aprs.fi/" target="_blank" rel="noopener">See my position on aprs.fi</a>
+    </div>
+    <p class="small">This only opens the aprs.fi page. This page sends nothing anywhere (what you type is used only on this device).</p>
+  </div>
+  <ul>
+    <li><b>Shown on aprs.fi</b>: Success. In the station information on aprs.fi you can also see which iGate and digipeaters it went through (path).</li>
+    <li><b>Not shown</b>: There may be no iGate nearby, or the signal did not reach one. Try sending again from a place with a clear view. If you have an APRS receiver nearby (such as a TH-D75), you can use it to check that the signal is being transmitted.</li>
+    <li>When a digipeater relays it, you may hear your own transmission a little later on the APRS frequency (while receiving, the IC-705 shows it too).</li>
+  </ul>
+  <p class="small">If you send the same content several times within a short time, aprs.fi may merge them into one. When sending again, wait about 1 minute.</p>
+
+  <!-- ===================================================== -->
+  <h2 id="trouble">5. Troubleshooting</h2>
+  <table>
+    <tr><th>No frequency is shown</th><td>Make sure no other software (such as WSJT-X) is using the COM port; close it and press "Connect". On a PC, use the Icom USB driver 1.91 or later.</td></tr>
+    <tr><th>Cannot start receiving</th><td>Allow "Microphone" from the icon at the left of the address bar and reload. On Windows, also check Settings → Privacy &amp; security → Microphone.</td></tr>
+    <tr><th>Input level does not move</th><td>Choose the IC-705's USB audio (USB Audio CODEC) again with "List inputs".</td></tr>
+    <tr><th>It transmits but there is no audio on the signal</th><td>Check that the output is USB Audio CODEC, DATA MOD is USB, and the device volume (media volume on Android) is at maximum. On a PC, after unplugging and replugging USB, you may need to restart Chrome.</td></tr>
+    <tr><th>An old page is shown</th><td>Reload the page. The version number is shown at the top of the page.</td></tr>
+  </table>
+
+  <footer>
+    <p>Other features (D-PRS, messages, templates, saved locations, IC-9700, APRS frequencies outside Japan) are described in the <a href="https://github.com/nqf18003/ic705-aprs-beacon#ic-705-aprs-english">manual (README)</a>.</p>
+    <p>This is an unofficial page made by an individual and is not affiliated with Icom. Transmit at your own responsibility.</p>
+  </footer>
+</main>
+<script>
+// aprs.fi へのリンク。IC-705 APRS のページで入れたコールサイン（この端末のブラウザーに覚えたもの）があれば初めに入れる
+(function () {
+  const input = document.getElementById('call'), link = document.getElementById('aprsfi');
+  try { const c = localStorage.getItem('ic705beacon.call'); if (c) input.value = c; } catch (e) { /* 無視 */ }
+  const update = () => {
+    const c = input.value.trim().toUpperCase();
+    link.href = /^[A-Z0-9]{3,6}(-([0-9]|1[0-5]))?$/.test(c) ? `https://aprs.fi/#!call=a%2F${encodeURIComponent(c)}` : 'https://aprs.fi/';
+  };
+  input.addEventListener('input', update);
+  update();
+})();
+</script>
+</body>
+</html>
