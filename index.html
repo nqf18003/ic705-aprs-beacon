@@ -9,8 +9,8 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="theme-color" content="#16181c">
-<link rel="stylesheet" href="style.css?v=2026-12-20-7">
-<script src="i18n.js?v=2026-12-20-7"></script>
+<link rel="stylesheet" href="style.css?v=2026-12-20-8">
+<script src="i18n.js?v=2026-12-20-8"></script>
 </head>
 <body>
 <main class="wide">
@@ -22,7 +22,7 @@
       <select id="lang" aria-label="Language / 言語"><option value="ja">日本語</option><option value="en">English</option></select>
     </span>
   </div>
-  <p class="note"><span data-en="Version">版</span> 2026-12-20-7</p>
+  <p class="note"><span data-en="Version">版</span> 2026-12-20-8</p>
   <p class="note dbg" data-en="<b>Debug view</b> (shows demo, logs, WAV save, etc.). <a href=&quot;./&quot;>Back to the normal page</a>"><b>デバッグ表示</b>（デモ・ログ・WAV 保存などを表示しています）。<a href="./">通常のページへ</a></p>
   <div class="layout">
   <div class="colA">
@@ -120,6 +120,9 @@
       </select>
       <label for="comment" data-en="Comment">コメント</label>
       <input id="comment" type="text" maxlength="43" placeholder="半角の英数字（43 文字まで）" data-en-placeholder="ASCII letters/digits (up to 43)" spellcheck="false">
+      <!-- aprs.fi は空のコメントでは前のコメントを消さない（2026-12-20 に「TEST via DPRS」が残っていた。ユーザーの希望でここに 1 行） -->
+      <span></span>
+      <span class="note" data-en="aprs.fi keeps showing the last comment you sent (sending an empty comment does not clear it). To change it, enter a new comment and send. Do not include personal information.">aprs.fi には最後に送ったコメントが表示され続けます（空で送っても消えません）。変えるときは新しいコメントを入れて送ってください。個人情報は入れないでください。</span>
       <label for="txd">TXDELAY</label>
       <div class="row"><select id="txd"><option>200</option><option selected>300</option><option>500</option><option>800</option></select> ms</div>
     </div>
@@ -296,12 +299,12 @@
   </div>
 </main>
 <script>applyLang();</script>
-<script src="aprs.js?v=2026-12-20-7"></script>
-<script src="radio.js?v=2026-12-20-7"></script>
-<script src="repeaters.js?v=2026-12-20-7"></script>
-<script src="aprsparse.js?v=2026-12-20-7"></script>
-<script src="beacon.js?v=2026-12-20-7"></script>
-<script src="rx.js?v=2026-12-20-7"></script>
-<script src="rxui.js?v=2026-12-20-7"></script>
+<script src="aprs.js?v=2026-12-20-8"></script>
+<script src="radio.js?v=2026-12-20-8"></script>
+<script src="repeaters.js?v=2026-12-20-8"></script>
+<script src="aprsparse.js?v=2026-12-20-8"></script>
+<script src="beacon.js?v=2026-12-20-8"></script>
+<script src="rx.js?v=2026-12-20-8"></script>
+<script src="rxui.js?v=2026-12-20-8"></script>
 </body>
 </html>
