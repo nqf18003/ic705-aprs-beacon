@@ -296,7 +296,10 @@ const FM = 0x05, DV = 0x17;
 // 送る前・戻したあと・受信開始の前の 周波数・モード・シフト を動作ログに出し、最新 50 件を localStorage（rigHist）に残す。
 // デバッグ表示（?debug）では、開いたときに残っている記録を動作ログの頭に出す
 const MODE_NAME = { 0x00: 'LSB', 0x01: 'USB', 0x02: 'AM', 0x03: 'CW', 0x04: 'RTTY', 0x05: 'FM', 0x07: 'CW-R', 0x08: 'RTTY-R', 0x17: 'DV' };
-const DUP_NAME = { 0x10: L('シフトなし', 'simplex'), 0x11: 'DUP-', 0x12: 'DUP+' };
+const DUP_NAME = { 0x10: L('シフトなし', 'simplex'), 0x00: L('シフトなし（00）', 'simplex (00)'), 0x11: 'DUP-', 0x12: 'DUP+' };
+// IC-705 はシフトなしのとき 0F を読むと 00 を返すことがある（2026-12-20 実機のログ「シフト 0」）。
+// 00 を書くと「スプリットを切る」の意味になり DUP は消えない → DUP-（11）・DUP+（12）以外はシフトなし（10）として扱う
+const dupKind = (d) => d == null ? null : d === 0x11 || d === 0x12 ? d : 0x10;
 function rigText(hz, mode, dup) {
   const f = hz == null ? L('周波数 ?', 'freq ?') : `${(hz / 1e6).toFixed(3)} MHz`;
   const m = !mode ? L('モード ?', 'mode ?') : (MODE_NAME[mode[0]] || L(`モード ${mode[0].toString(16)}`, `mode ${mode[0].toString(16)}`)) + (mode[1] ? '-D' : '');
@@ -402,7 +405,7 @@ async function restoreTune(saved) {
   let bad = [];
   for (let round = 0; round < 2; round++) {
     bad = [];
-    if (saved.dup != null && !await retry(() => radio.setDuplex(saved.dup))) bad.push(L('シフト', 'shift'));
+    if (saved.dup != null && !await retry(() => radio.setDuplex(dupKind(saved.dup)))) bad.push(L('シフト', 'shift'));
     // IC-9700 はシフトが読めないので、元の値が分からない。APRS の 144.660 はシンプレックスなのでシフトなしに戻す（確かめはできない）
     if (saved.dup == null && radio.isIc9700 && !await retry(() => radio.setDuplex(0x10))) bad.push(L('シフト', 'shift'));
     if (!await retry(() => radio.setMode(...saved.mode.slice(0, 3)))) bad.push(L('モード', 'mode'));
@@ -414,7 +417,7 @@ async function restoreTune(saved) {
     const hz = await radio.readFreq(), m = await radio.readMode(), dup = await radio.readDuplex();
     if (hz !== saved.hz && !bad.includes(L('周波数', 'frequency'))) bad.push(L('周波数', 'frequency'));
     if (!sameMode(m) && !bad.includes(L('モード', 'mode'))) bad.push(L('モード', 'mode'));
-    if (saved.dup != null && dup !== saved.dup && !bad.includes(L('シフト', 'shift'))) bad.push(L('シフト', 'shift'));
+    if (saved.dup != null && dupKind(dup) !== dupKind(saved.dup) && !bad.includes(L('シフト', 'shift'))) bad.push(L('シフト', 'shift'));
     if (!bad.length) break;
     if (round === 0) { log(L(`戻り切らなかったので、もう一度戻します（${bad.join('・')}）`, `Not fully restored, restoring again (${bad.join(', ')})`)); await sleep(800); }
   }
@@ -444,12 +447,12 @@ async function fixTick() {
     if (hz == null || !m) return;   // 返事がないときは何もしない
     const want = aprsHz();
     if (want == null) return;   // 周波数の欄が正しくないときは触らない
-    const ok = hz === want && m[0] === FM && m[1] === 0x01 && m[2] === 0x01 && (dup == null || dup === 0x10);
+    const ok = hz === want && m[0] === FM && m[1] === 0x01 && m[2] === 0x01 && (dup == null || dupKind(dup) === 0x10);
     if (ok) { fixLastErr = ''; return; }
     if (await radio.readTx()) return;   // 手で送信中
     if (busy || txing || msgRun) return;
     const bad = [];
-    if (dup != null && dup !== 0x10 && !await retry(() => radio.setDuplex(0x10))) bad.push(L('シフト', 'shift'));
+    if (dup != null && dupKind(dup) !== 0x10 && !await retry(() => radio.setDuplex(0x10))) bad.push(L('シフト', 'shift'));
     if (hz !== want && !await retry(() => radio.setFreq(want))) bad.push(L('周波数', 'frequency'));
     if (!(m[0] === FM && m[1] === 0x01 && m[2] === 0x01) && !await retry(() => radio.setMode(FM, 0x01, 0x01))) bad.push(L('モード', 'mode'));
     if (bad.length) {

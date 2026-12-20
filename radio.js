@@ -520,8 +520,10 @@ const Radio = (() => {
       else if (c[0] === 0x26 && c.length === 2) this.reply([0x26, 0x00, ...this.mode]);
       else if (c[0] === 0x26) { this.mode = c.slice(2, 5); this.reply([0xFB]); }
       else if (c[0] === 0x06) { this.mode = [c[1], 0x00, 0x01]; this.reply([0xFB]); }
-      else if (c[0] === 0x0F && c.length === 1) this.reply([0x0F, this.is9700 ? 0x00 : this.dup]);   // IC-9700 の実機はいつも 00
-      else if (c[0] === 0x0F) { this.dup = c[1]; this.reply([0xFB]); }
+      // IC-9700 の実機はいつも 00。IC-705 の実機もシフトなしのとき 00 を返す（2026-12-20 のログ）ので、デモも 00 を返す
+      else if (c[0] === 0x0F && c.length === 1) this.reply([0x0F, this.is9700 || this.dup === 0x10 ? 0x00 : this.dup]);
+      // 00・01 はスプリットの切・入で、シフトは変わらない
+      else if (c[0] === 0x0F) { if (c[1] >= 0x10 && c[1] <= 0x12) this.dup = c[1]; this.reply([0xFB]); }
       else if (c[0] === 0x0C) this.reply([0x0C, ...this.offset]);
       else if (c[0] === 0x0D) { this.offset = c.slice(1, 4); this.reply([0xFB]); }
       else if (c[0] === 0x1F && c[1] === 0x01 && c.length === 2) this.reply([0x1F, 0x01, ...[...this.calls].map((x) => x.charCodeAt(0))]);
