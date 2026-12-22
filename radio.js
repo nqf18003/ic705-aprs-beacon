@@ -333,7 +333,8 @@ const Radio = (() => {
         const w = { match, resolve };
         this.waiters.push(w);
         setTimeout(() => { if (this.waiters.includes(w)) { this.waiters = this.waiters.filter((x) => x !== w); resolve(null); } }, ms);
-        this.send(cmd).catch((e) => { this.log(L(`送れませんでした（${e.message}）`, `Could not send (${e.message})`)); });
+        // 送れなかった（切断など）ときは、時間切れを待たずに「返事なし」にする
+        this.send(cmd).catch((e) => { this.log(L(`送れませんでした（${e.message}）`, `Could not send (${e.message})`)); this.waiters = this.waiters.filter((x) => x !== w); resolve(null); });
       });
     }
 
@@ -568,7 +569,7 @@ const Radio = (() => {
 
   // ---- 音を出す（出し先を選べるときは選ぶ） ----
   class AudioOut {
-    constructor({ log }) { this.log = log || (() => {}); this.devId = ''; this.volume = 0.5; this.current = null; }
+    constructor({ log }) { this.log = log || (() => {}); this.devId = ''; this.volume = 0.5; this.current = null; this.stops = 0; }
     static canPickDevice() { return typeof HTMLMediaElement !== 'undefined' && 'setSinkId' in HTMLMediaElement.prototype; }
 
     async listDevices() {
@@ -580,26 +581,36 @@ const Radio = (() => {
       return devs.map((d) => ({ id: d.deviceId, label: d.label || L(`（名前なし ${d.deviceId.slice(0, 6)}）`, `(no name ${d.deviceId.slice(0, 6)})`) }));
     }
 
+    // 選んだ出力先が使えるか（電波を出す前に確かめる。2026-12-22）。「既定の出力先」ならいつも true
+    async ready() {
+      const a = new Audio();
+      if (!this.devId || !a.setSinkId) return true;
+      try { await a.setSinkId(this.devId); return true; } catch (e) { this.log(L(`出力先を選べませんでした（${e.name}）`, `Could not select the output device (${e.name})`)); return false; }
+    }
+
     stop() {
+      this.stops++;
       if (this.current) { const a = this.current; this.current = null; a.pause(); a.dispatchEvent(new Event('ended')); }
     }
 
-    // 鳴らし終わる（または止める）まで待つ
+    // 鳴らし終わる（または止める）まで待つ。最後まで鳴らせたら true。選んだ出力先が使えなければ鳴らさない（別の所から音が出ないように）
     async play(samples, rate) {
       this.stop();
+      const mark = this.stops;
       const url = URL.createObjectURL(new Blob([APRS.toWav(samples, rate)], { type: 'audio/wav' }));
       const a = new Audio(url);
       a.volume = this.volume;
       if (this.devId && a.setSinkId) {
-        try { await a.setSinkId(this.devId); } catch (e) { this.log(L(`出力先を選べませんでした（${e.name}）。既定の出力先を使います`, `Could not select the output device (${e.name}). Using the default output`)); }
+        try { await a.setSinkId(this.devId); } catch (e) { this.log(L(`出力先を選べませんでした（${e.name}）`, `Could not select the output device (${e.name})`)); URL.revokeObjectURL(url); return false; }
       }
+      if (this.stops !== mark) { URL.revokeObjectURL(url); return false; }   // 準備の間に止められた
       this.current = a;
       const done = new Promise((r) => a.addEventListener('ended', r, { once: true }));
       try { await a.play(); } catch (e) { this.log(L(`音を出せませんでした（${e.message}）`, `Could not play audio (${e.message})`)); this.current = null; URL.revokeObjectURL(url); return false; }
       await done;
       if (this.current === a) this.current = null;
       URL.revokeObjectURL(url);
-      return true;
+      return this.stops === mark;
     }
   }
 

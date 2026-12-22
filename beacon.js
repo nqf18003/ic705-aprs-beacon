@@ -28,7 +28,7 @@ function sentLog(msg) {
   el.scrollTop = el.scrollHeight;
 }
 
-const radio = new Radio.CivLink({ log, onClose: () => { log(L('切断しました', 'Disconnected')); setConnUi(false); } });
+const radio = new Radio.CivLink({ log, onClose: () => { log(L('切断しました', 'Disconnected')); setConnUi(false); if (busy) requestStop(); } });
 const audio = new Radio.AudioOut({ log });
 const dvPort = new Radio.DataPort({ log, onClose: () => { log(L('DV データの COM を切断しました', 'Disconnected the DV data COM port')); setDvUi(); } });
 
@@ -57,8 +57,35 @@ function connNote() {
   return L(`「接続」を押すと表示される一覧から、無線機の COM ポートを選びます（IC-705・IC-9700 のどちらでも使えます）。同じ無線機が 2 つ表示されるときは、番号の小さいほう（CI-V）を選びます。${same}${demo}`, `Press "Connect" and choose the radio's COM port from the list (works with both the IC-705 and IC-9700). If the same radio appears twice, choose the lower number (CI-V). ${same}${demo}`);
 }
 
+// 切断。送信中・準備中なら、止める → 受信に戻す → 元の周波数に戻す のが終わってから切る
+// （前はすぐ切っていて、受信に戻すコマンドを送れず無線機が送信のまま残った。2026-12-22）
+let closing = false;
+async function disconnect() {
+  if (closing) return;
+  closing = true;
+  $('connBtn').disabled = true;
+  try {
+    if (busy) {
+      log(L('止めて、受信に戻してから切断します', 'Stopping and returning to RX before disconnecting'));
+      $('connBtn').textContent = L('切断中…', 'Disconnecting…');
+      requestStop();
+      while (busy) await sleep(50);
+    }
+    if (dvPort.demo || dvPort.isUsb) await dvPort.close();
+    await radio.close();
+  } finally { closing = false; $('connBtn').disabled = false; }
+}
+
+// 受信に戻ったか確かめられないときの大きな注意（2026-12-22）
+function showTxWarn(on) { $('txWarn').hidden = !on; }
+// つなぎ直したとき、注意が出ていれば受信に戻っているか確かめ、送信のままなら戻す
+async function checkTxWarn() {
+  if ($('txWarn').hidden) return;
+  if (await radio.readTx() === false || await radio.ptt(false)) { showTxWarn(false); log(L('無線機が受信に戻っているのを確かめました', 'Confirmed that the radio is back in RX')); }
+}
+
 async function connect() {
-  if (radio.connected) { if (dvPort.demo || dvPort.isUsb) await dvPort.close(); await radio.close(); return; }
+  if (radio.connected) { await disconnect(); return; }
   try {
     const baud = Number($('baud').value);
     if (useUsb()) {
@@ -81,6 +108,7 @@ async function connect() {
     setDvUi();
     log(L(`接続しました（${$('baud').value} bps・アドレス ${$('addr').value.toUpperCase()}）`, `Connected (${$('baud').value} bps, address ${$('addr').value.toUpperCase()})`));
     setConnUi(true);
+    await checkTxWarn();
     await useRigAudio();
     await refreshFreq();
   } catch (e) {
@@ -96,6 +124,7 @@ async function connectDemo(kind, sub144) {
   radio.addr = 0xA4;
   if (!dvPort.connected) { dvPort.openDemo(); setDvUi(); }
   setConnUi(true);
+  await checkTxWarn();
   await useRigAudio();
   await refreshFreq();
 }
@@ -105,6 +134,13 @@ async function connectDemo(kind, sub144) {
 function rigKey(k) { return radio.isIc9700 ? `${k}.9700` : k; }
 function rigIs9700() { return !!radio.isIc9700; }
 let rigAudioKind = '';   // 今の出力先・入力元がどちらの無線機のものか（'' = IC-705）
+// 出力先の一覧。覚えている出力先が無ければ、そのことが分かる項目を出す（「既定」に見えて送れない、とならないように。2026-12-22）
+function fillDevSel(devs, listed) {
+  const opts = [new Option(L('既定の出力先', 'Default output'), ''), ...devs.map((d) => new Option(d.label, d.id))];
+  if (audio.devId && !devs.some((d) => d.id === audio.devId)) opts.push(new Option(listed ? L('前に選んだ出力先（見つかりません）', 'Previously selected output (not found)') : L('前に選んだ出力先', 'Previously selected output'), audio.devId));
+  $('devSel').replaceChildren(...opts);
+  $('devSel').value = audio.devId;
+}
 async function useRigAudio() {
   const kind = radio.isIc9700 ? '9700' : '';
   if (kind === rigAudioKind) return;
@@ -117,8 +153,7 @@ async function useRigAudio() {
       const d = devs.find((x) => /\(2- USB Audio CODEC/i.test(x.label));
       if (d) { audio.devId = d.id; save(rigKey('devId'), d.id); log(L(`出力先に「${d.label}」を選びました（ちがえば選び直してください）`, `Selected "${d.label}" as the output (choose again if wrong)`)); }
     }
-    $('devSel').replaceChildren(new Option(L('既定の出力先', 'Default output'), ''), ...devs.map((d) => new Option(d.label, d.id)));
-    $('devSel').value = devs.some((d) => d.id === audio.devId) ? audio.devId : '';
+    fillDevSel(devs, true);
   }
   if (typeof rxListInputs === 'function') await rxListInputs();
   log(kind ? L('IC-9700 用の出力先・入力元にしました', 'Switched to the IC-9700 output/input devices') : L('IC-705 用の出力先・入力元にしました', 'Switched to the IC-705 output/input devices'));
@@ -392,6 +427,7 @@ async function tuneFor(dprs) {
 async function retry(fn) {
   for (let i = 0; i < 3; i++) {
     if (await fn()) return true;
+    if (!radio.connected) return false;   // 切断したら繰り返さない
     await sleep(400);
   }
   return false;
@@ -400,6 +436,8 @@ async function retry(fn) {
 // 覚えておいた周波数・モードに戻す。シフトを先に戻し、最後に読み直して確かめる
 async function restoreTune(saved) {
   if (!saved) return;
+  const lost = () => log(L('接続が切れたので、元の周波数・モードに戻せませんでした（無線機で確かめてください）', 'The connection was lost, so the original frequency/mode could not be restored (check the radio)'));
+  if (!radio.connected) { lost(); return; }
   await sleep(1000);   // 送信が終わり切ってから（送信中に周波数を変えると、送信の側に入ってしまうため）
   const sameMode = (m) => m && m[0] === saved.mode[0] && m[1] === saved.mode[1];
   let bad = [];
@@ -412,6 +450,7 @@ async function restoreTune(saved) {
     if (!await retry(() => radio.setFreq(saved.hz))) bad.push(L('周波数', 'frequency'));
     if (saved.off != null && saved.off !== 5_000_000 && !await retry(() => radio.setOffset(saved.off))) bad.push(L('送信のずれ', 'TX offset'));
     if (saved.calls && !await retry(() => radio.setDvCalls(saved.calls.slice(0, 8), saved.calls.slice(8, 16), saved.calls.slice(16, 24)))) bad.push(L('D-STAR のコールサイン', 'D-STAR callsigns'));
+    if (!radio.connected) { lost(); return; }
     // 読み直して確かめる
     await sleep(200);
     const hz = await radio.readFreq(), m = await radio.readMode(), dup = await radio.readDuplex();
@@ -429,6 +468,17 @@ async function restoreTune(saved) {
 
 // ---- 5. 送る ----
 let busy = false, txing = false, msgRun = false;
+// 送信を途中で止める（切断を押した・接続が切れた）。sendOnce のたびに armStop で用意し、待っている所は stopP で起こす
+let stopReq = false, stopP = null, stopRes = null;
+function armStop() { stopReq = false; stopP = new Promise((r) => { stopRes = r; }); }
+armStop();
+function requestStop() { stopReq = true; stopRes(); audio.stop(); }
+const sleepOrStop = (ms) => Promise.race([sleep(ms), stopP]);
+// 止められていたら例外にする（transmit・transmitDprs の中で使う）
+function throwIfStopped() {
+  if (!radio.connected) throw new Error(L('接続が切れました', 'connection lost'));
+  if (stopReq) throw new Error(L('切断を押したため', '"Disconnect" was pressed'));
+}
 
 // ---- 144.660 MHz・FM-D に固定（2026-12-19 ユーザーの希望） ----
 // 1 秒ごとに 周波数・モード・シフト を読み、違えば戻す。送信の準備中・送信中・手で送信中（1C 00）は触らない。
@@ -473,8 +523,10 @@ async function fixTick() {
 // force: true = D-PRS、false = APRS、それ以外（ボタンの押し下げなど）= 4 の「種類」のとおり
 async function sendOnce(force, msgInfo) {
   while (fixing) await sleep(50);   // 固定の確かめ・戻す途中なら終わるまで待つ
-  if (busy) return false;
+  if (busy || closing) return false;
+  if (!radio.connected) { log(L('送信しませんでした: 無線機に接続していません', 'Not sent: not connected to the radio')); return false; }
   busy = true;
+  armStop();
   updateButtons();
   let saved = null;
   try {
@@ -482,16 +534,22 @@ async function sendOnce(force, msgInfo) {
     if (dprs && !dvPort.connected) { log(L(`送信しませんでした: D-PRS には送信設定の「DV データ」で${useUsb() ? '「USB で接続」' : '「COM に接続」'}を押して接続してください`, `Not sent: for D-PRS, press ${useUsb() ? '"Connect via USB"' : '"Connect COM"'} at "DV data" in TX settings`)); return false; }
     // メッセージは位置が要らないので読まない（APRS は 2026-12-17-3 から、D-PRS は近いレピーターの自動選択をやめた 2026-12-17-13 から）
     const needPos = !msgInfo;
-    const pos = needPos ? await readPosition() : { note: L('メッセージ', 'Message') };
+    const stopped = () => { if (stopReq) log(L('送信する前に止めました', 'Stopped before transmitting')); return stopReq; };
+    const pos = needPos ? await Promise.race([readPosition(), stopP]) : { note: L('メッセージ', 'Message') };
+    if (stopped()) return false;
     if (pos.err) { log(L(`送信しませんでした: ${pos.err}`, `Not sent: ${pos.err}`)); return false; }
     if (needPos) showPosition(pos);
     const p = buildPacket(pos.lat, pos.lon, msgInfo);
     if (p.err) { log(L(`送信しませんでした: ${p.err}`, `Not sent: ${p.err}`)); return false; }
     if (!msgInfo) preview();
 
+    // 音の出力先は電波を出す前（周波数を変える前）に確かめる（2026-12-22。前は別の所から音が出て、無線機は音のない電波を出していた）
+    if (!dprs && !await audio.ready()) { log(L('送信しませんでした: 選んだ出力先が見つかりません。無線機の USB を確かめ、「出力先の一覧」を押して選び直してください', 'Not sent: the selected output device was not found. Check the radio\'s USB, press "List outputs" and choose it again')); return false; }
+
     const t = await tuneFor(dprs);
     if (t && t.err) { saved = t.restore || null; log(L(`送信しませんでした: ${t.err}`, `Not sent: ${t.err}`)); return false; }
     saved = t;
+    if (stopped()) return false;
 
     if (!$('txOk').checked) { log(L('送信許可が外れたので送信しませんでした', 'Not sent because "TX allowed" was unchecked')); return false; }
     return dprs ? await transmitDprs(p, pos.note) : await transmit(p, pos.note);
@@ -504,7 +562,15 @@ async function sendOnce(force, msgInfo) {
 
 function txStart() { txing = true; document.body.classList.add('txing'); showState(); }
 async function txEnd() {
-  if (!await radio.ptt(false) && !await radio.ptt(false)) { log(L('受信に戻すコマンドへの応答がありません。もう一度送ります', 'No reply to the return-to-RX command. Sending again')); radio.pttOffNow(); }
+  let ok = await radio.ptt(false) || await radio.ptt(false);
+  if (!ok && radio.connected) {
+    log(L('受信に戻すコマンドへの応答がありません。もう一度送ります', 'No reply to the return-to-RX command. Sending again'));
+    radio.pttOffNow();
+    await sleep(200);
+    ok = await radio.readTx() === false;
+  }
+  if (!ok) log(L('受信に戻ったか確かめられませんでした。無線機が送信のままかもしれません', 'Could not confirm the return to RX. The radio may still be transmitting'));
+  showTxWarn(!ok);
   txing = false;
   document.body.classList.remove('txing');
 }
@@ -515,9 +581,13 @@ async function transmit(p, note) {
   const guard = setTimeout(() => { log(L('時間になったので音を止めます', 'Time is up, stopping the audio')); audio.stop(); }, ms + 2000);
   let ok = false;
   try {
+    throwIfStopped();
     if (!await radio.ptt(true) && !await radio.ptt(true)) throw new Error(L('本体が送信を受け付けませんでした', 'The radio did not accept TX'));
-    await sleep(80);
-    if (!await audio.play(p.samples, RATE)) throw new Error(L('音を出せませんでした', 'Could not play audio'));
+    await sleepOrStop(80);
+    throwIfStopped();
+    const played = await audio.play(p.samples, RATE);
+    throwIfStopped();
+    if (!played) throw new Error(L('音を最後まで出せませんでした', 'Could not play the audio to the end'));
     await sleep(60);
     ok = true;
   } catch (e) {
@@ -545,11 +615,14 @@ async function transmitDprs(p, note) {
   txStart();
   let ok = false;
   try {
+    throwIfStopped();
     if (!await radio.ptt(true) && !await radio.ptt(true)) throw new Error(L('本体が送信を受け付けませんでした', 'The radio did not accept TX'));
-    await sleep(500);
+    await sleepOrStop(500);
+    throwIfStopped();
     await dvPort.write(p.line);
     // 遅いデータはとても遅い。文が全部載るように、余裕を見て待つ（60 文字で約 4 秒。2026-12-15 に延ばした）
-    await sleep(1200 + p.line.length * 50);
+    await sleepOrStop(1200 + p.line.length * 50);
+    throwIfStopped();
     ok = true;
   } catch (e) {
     log(L(`送信の途中で止めました（${e.message}）`, `Stopped during TX (${e.message})`));
@@ -557,7 +630,7 @@ async function transmitDprs(p, note) {
     await txEnd();
   }
   if (ok) lastRep = await checkRepeaterReply(before);
-  if (ok && DEBUG && $('repAck').checked) await readRepeaterReply();
+  if (ok && !stopReq && DEBUG && $('repAck').checked) await readRepeaterReply();
   if (autoWas && autoWas[0] === 0x00) await radio.cmdOk([0x20, 0x00, 0x00, 0x00]);   // 元が OFF なら戻す
   const rep = chosenRepeater();
   if (ok) sentLog(L(`D-PRS ${p.line.trim()}　[${rep && tuneMode() !== 'off' ? rep[0] : '本体で選んだ局'}・${note}]`, `D-PRS ${p.line.trim()}  [${rep && tuneMode() !== 'off' ? rep[0] : 'repeater set on the radio'}, ${note}]`));
@@ -634,8 +707,8 @@ async function checkRepeaterReply(before) {
       if (st && st.length && (st[0] & 0x50) && !sawSig) { sawSig = true; sigAt = Date.now() - start; }
       r = judgeRepeaterReply(await radio.read([0x20, 0x00, 0x02], 600), before, me);
       if (r.mark === 'same' && sawSig) r = { mark: 'ok', text: L(`レピーター ${r.from} から応答がありました（記録は前と同じ中身ですが、送信のあと ${(sigAt / 1000).toFixed(1)} 秒で信号を受けました）`, `Reply from repeater ${r.from} (the record is the same as before, but a signal was received ${(sigAt / 1000).toFixed(1)} s after TX)`) };
-      if (r.mark === 'ok' || Date.now() - start >= REP_WAIT_MS) break;
-      await sleep(Date.now() - start < REP_FAST_MS ? REP_FAST_POLL_MS : REP_POLL_MS);
+      if (r.mark === 'ok' || stopReq || Date.now() - start >= REP_WAIT_MS) break;
+      await sleepOrStop(Date.now() - start < REP_FAST_MS ? REP_FAST_POLL_MS : REP_POLL_MS);
     }
   } finally { radio.tap = prevTap; }
   r.text += L(`（${((Date.now() - start) / 1000).toFixed(1)} 秒${sawSig || r.pushed ? '' : '・信号は見ませんでした'}）`, ` (${((Date.now() - start) / 1000).toFixed(1)} s${sawSig || r.pushed ? '' : ', no signal seen'})`);
@@ -957,10 +1030,10 @@ function init() {
   // 2. 音
   if (!Radio.AudioOut.canPickDevice()) { $('devBtn').disabled = true; $('devSel').disabled = true; }
   audio.devId = load('devId', '');
+  fillDevSel([], false);
   $('devBtn').addEventListener('click', async () => {
     const devs = await audio.listDevices();
-    $('devSel').replaceChildren(new Option(L('既定の出力先', 'Default output'), ''), ...devs.map((d) => new Option(d.label, d.id)));
-    $('devSel').value = devs.some((d) => d.id === audio.devId) ? audio.devId : '';
+    fillDevSel(devs, true);
     log(L(`出力先 ${devs.length} 個`, `${devs.length} output device(s)`));
   });
   $('devSel').addEventListener('change', () => { audio.devId = $('devSel').value; save(rigKey('devId'), audio.devId); });

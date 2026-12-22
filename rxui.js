@@ -2,7 +2,7 @@
 // app.js の $・log・load・save を使う（先に読む）。
 'use strict';
 
-const rx = { ctx: null, stream: null, node: null, demod: null, seen: new Map(), count: 0, meter: null, demo: false,
+const rx = { starting: null, ctx: null, stream: null, node: null, demod: null, seen: new Map(), count: 0, meter: null, demo: false,
   mon: null, rec: null, recPos: 0, recFull: false };
 const REC_SEC = 30;   // いつも直前の 30 秒を覚えておき、「保存」で WAV にする
 
@@ -85,17 +85,28 @@ function rxFrame(bytes) {
 }
 
 async function rxStart() {
-  if (rx.ctx) return;
+  if (rx.ctx || rx.starting) return;
+  // 準備中（周波数の切り替え・マイクの許可待ち）にもう一度押されても二重に始めない。準備中に「受信停止」を押したらやめる（2026-12-22）
+  const my = rx.starting = {};
+  const cancelled = () => rx.starting !== my;
+  $('rxStartBtn').disabled = true; $('rxStopBtn').disabled = false;
   // ページに係があれば、受信の前に無線機を切り替える（APRS のページ: 144.660 MHz・FM-D・FIL1）
   if (typeof window.rxBeforeStart === 'function') { try { await window.rxBeforeStart(); } catch (e) { log(L(`周波数・モードの切り替えで止まりました（${e.message}）`, `Stopped while switching frequency/mode (${e.message})`)); } }
+  if (cancelled()) return;
   try {
     const devId = $('rxDev').value;
     if (!devId) log(L('入力元が「既定の入力元」です。何も読めないときは「入力元の一覧」で IC-705 の USB の音を選んでください', 'The input is "Default input". If nothing is decoded, use "List inputs" to choose the radio\'s USB audio'));
     // 音の加工（エコー消し・雑音消し・自動の大きさ）は APRS の音を壊すので切る
-    rx.stream = await navigator.mediaDevices.getUserMedia({ audio: {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: {
       deviceId: devId ? { exact: devId } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
+    if (cancelled()) { stream.getTracks().forEach((tr) => tr.stop()); return; }
+    rx.stream = stream;
+    // 入力が切れた（USB が抜けたなど）ら受信を止めて知らせる。別のマイクで始めてしまわないよう、自動では再開しない（2026-12-22）
+    const track = stream.getAudioTracks()[0];
+    if (track) track.addEventListener('ended', () => { if (rx.stream === stream) rxLost(); });
     rx.ctx = new AudioContext();
     if (rx.ctx.state === 'suspended') { try { await rx.ctx.resume(); } catch (e) { /* 無視 */ } }
+    if (cancelled()) return;
     const srcNode = rx.ctx.createMediaStreamSource(rx.stream);
     rx.node = rx.ctx.createScriptProcessor(4096, 1, 1);
     rx.demod = new RX.AfskDemod(rx.ctx.sampleRate, rxFrame);
@@ -114,6 +125,7 @@ async function rxStart() {
     rx.mon.gain.value = $('rxMon').checked ? 1 : 0;
     srcNode.connect(rx.mon); rx.mon.connect(rx.ctx.destination);
     await rxSetOut();
+    if (cancelled()) return;
     rx.meter = setInterval(() => {
       const v = Math.sqrt(rx.demod ? rx.demod.level : 0);
       $('rxLevel').value = Math.min(1, v * 3);
@@ -121,8 +133,9 @@ async function rxStart() {
     }, 200);
     const label = rx.stream.getAudioTracks()[0]?.label || '';
     log(L(`受信を開始しました（${label || '既定の入力元'}・${rx.ctx.sampleRate} Hz）`, `Started receiving (${label || 'default input'}, ${rx.ctx.sampleRate} Hz)`));
-    $('rxStartBtn').disabled = true; $('rxStopBtn').disabled = false;
+    rx.starting = null;
   } catch (e) {
+    if (cancelled()) return;   // 準備中に止めた
     log(L(`受信を開始できませんでした（${e.name || ''} ${e.message}）${rxErrorHint(e)}`, `Could not start receiving (${e.name || ''} ${e.message})${rxErrorHint(e)}`));
     await rxStop(true);
   }
@@ -164,14 +177,23 @@ function rxErrorHint(e) {
   return '';
 }
 
+// 受信中に入力が切れた
+async function rxLost() {
+  await rxStop(true);
+  $('rxLevelText').textContent = L('入力が切れました', 'Input lost');
+  log(L('入力が切れたので受信を停止しました。無線機の USB を確かめて、「受信開始」を押してください', 'The input was lost, so receiving stopped. Check the radio\'s USB and press "Start RX"'));
+}
+
 async function rxStop(quiet) {
+  rx.starting = null;
   if (rx.meter) { clearInterval(rx.meter); rx.meter = null; }
   if (rx.node) { rx.node.onaudioprocess = null; try { rx.node.disconnect(); } catch (e) { /* 無視 */ } rx.node = null; }
   if (rx.stream) { rx.stream.getTracks().forEach((tr) => tr.stop()); rx.stream = null; }
-  if (rx.ctx) { try { await rx.ctx.close(); } catch (e) { /* 無視 */ } rx.ctx = null; }
-  rx.demod = null; rx.mon = null;
+  const ctx = rx.ctx;
+  rx.ctx = null; rx.demod = null; rx.mon = null;
   $('rxStartBtn').disabled = false; $('rxStopBtn').disabled = true;
   $('rxLevel').value = 0; $('rxLevelText').textContent = '　';
+  if (ctx) { try { await ctx.close(); } catch (e) { /* 無視 */ } }
   if (!quiet) log(L('受信を停止しました', 'Stopped receiving'));
 }
 
