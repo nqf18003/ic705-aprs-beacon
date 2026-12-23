@@ -73,6 +73,7 @@ IC-705 には APRS の機能がないので、ページが APRS の音（1200 bp
    - 「すべて」: ほかの局も 1 局 1 行で（種類・距離と方角・気象・コメント・どこを通って来たか）。距離と方角は「位置情報」の緯度・経度から出します。
 - 「自分あてのメッセージに ack を返す」と「送信許可」にチェックしてあれば、自分あての番号付きメッセージに ack を自動で返します。
 - 受信の音は、IC-705 のスケルチに関係なく USB に流れます。
+- FX.25（誤り訂正を付けた送り方）で出している局の電波は、途中が崩れても直して読みます。設定は要りません（受信だけ。送信はふつうの APRS です）。
 
 ## 位置情報を送信する
 1. **取得元** を選びます: 無線機の GPS（IC-705）／この端末の GPS／下の緯度・経度（手で入れる）。
@@ -130,6 +131,8 @@ IC-705 には APRS の機能がないので、ページが APRS の音（1200 bp
 ## ライセンス
 MIT License（[LICENSE](LICENSE)）
 
+FX.25 の受信は、Stensat Group LLC の仕様書「FX.25 FEC Extension to AX.25 Link Protocol for Amateur Packet Radio」（0.01.06 DRAFT、2006 年）をもとに書きました。目印（Correlation Tag）の値はこの仕様書によるものです。
+
 ---
 
 # IC-705 APRS (English)
@@ -151,3 +154,5 @@ Unofficial, not related to Icom. An amateur radio license is required.
 
 ## License
 MIT License ([LICENSE](LICENSE))
+
+FX.25 reception (error correction, receive only) was written from the specification "FX.25 FEC Extension to AX.25 Link Protocol for Amateur Packet Radio" (0.01.06 DRAFT, 2006) by Stensat Group LLC. The correlation tag values come from that document.

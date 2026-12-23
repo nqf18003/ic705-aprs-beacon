@@ -1,6 +1,7 @@
 // APRS の受信（実験）: 音（AFSK 1200 bps）→ ビット → AX.25 のフレーム → 人が読む形。画面にはさわらない（試験からも使う）。
 // 作り: 狭い帯域通過 → 1200 Hz と 2200 Hz の強さ（低域通過でならす）を比べる → ビットの区切りを合わせる（DPLL）
 // → NRZI を戻す → フラグとビットの詰め物を外す → FCS を確かめる（合わなければ怪しい音を 1〜2 個反対にして試す）。
+// FX.25（誤り訂正を付けた AX.25）は、目印を見つけてかたまりごと集め、誤りを直してから同じように読む。
 'use strict';
 
 (function (root) {
@@ -9,7 +10,7 @@
   // ビットを読む係。2200 Hz を何倍して 1200 Hz と比べるか（g）ごとに 1 つ。無線機の FM の強調（ディエンファシス）で
   // 2200 Hz が弱くなったり強くなったりするので、いくつかの g で同時に読み、どれかで読めればよい。
   class Slicer {
-    constructor(g, step, onBits, pll) { this.pll = pll || 0.3; this.g = g; this.step = step; this.onBits = onBits; this.sliced = 0; this.phase = 0; this.lastTone = 0; this.ones = 0; this.raw = null; }
+    constructor(g, step, onBits, pll, onBlock) { this.fx = new Fx25Collector(onBlock); this.pll = pll || 0.3; this.g = g; this.step = step; this.onBits = onBits; this.sliced = 0; this.phase = 0; this.lastTone = 0; this.ones = 0; this.raw = null; }
     sample(m, s) {
       const bit = m > s * this.g ? 1 : 0;
       if (bit !== this.sliced) {
@@ -23,7 +24,9 @@
         // NRZI: 音が同じなら 1、変わったら 0。どれだけ確かか（conf）も覚える（あとで怪しい所を直すため）
         this.tone = this.sliced;
         this.conf = Math.abs(m - s * this.g) / (m + s * this.g + 1e-12);
-        this.hdlc(this.sliced === this.lastTone ? 1 : 0);
+        const data = this.sliced === this.lastTone ? 1 : 0;
+        this.hdlc(data);
+        this.fx.bit(data);
         this.lastTone = this.sliced;
       }
     }
@@ -70,6 +73,107 @@
     return bytes;
   }
 
+  // ---- FX.25 の受信 ----
+  // 仕様: "FX.25 Forward Error Correction Extension to AX.25 Link Protocol For Amateur Packet Radio" 0.01.06 DRAFT（2006、Stensat Group LLC）。
+  // 並び: 目印（64 ビット）＋ データ（ふつうの AX.25 をフラグ・詰め物ごと入れ、残りは 7E で埋める）＋ 誤り訂正の検査バイト。
+  // 目印の値と長さは仕様書の Table 1 から [上位 32 ビット, 下位 32 ビット, データのバイト数, 検査のバイト数]。どれも下のビットから送られる
+  const FX25_TAGS = [
+    [0xB74DB7DF, 0x8A532F3E, 239, 16], [0x26FF60A6, 0x00CC8FDE, 128, 16], [0xC7DC0508, 0xF3D9B09E, 64, 16], [0x8F056EB4, 0x369660EE, 32, 16],
+    [0x6E260B1A, 0xC5835FAE, 223, 32], [0xFF94DC63, 0x4F1CFF4E, 128, 32], [0x1EB7B9CD, 0xBC09C00E, 64, 32], [0xDBF869BD, 0x2DBB1776, 32, 32],
+    [0x3ADB0C13, 0xDEAE2836, 191, 64], [0xAB69DB6A, 0x543188D6, 128, 64], [0x4A4ABEC4, 0xA724B796, 64, 64],
+  ];
+  const FX25_TAG_ERRORS = 8;                         // 目印の 64 ビットのうち、違っていてもよい数
+  function ones32(v) {                               // 32 ビットの中の 1 の数
+    v -= (v >>> 1) & 0x55555555;
+    v = (v & 0x33333333) + ((v >>> 2) & 0x33333333);
+    return Math.imul((v + (v >>> 4)) & 0x0F0F0F0F, 0x01010101) >>> 24;
+  }
+
+  // ビットの流れから目印を探し、続くかたまりを集める。集めている間も次の目印を探す（雑音を目印と間違えても、本物を逃さないように）
+  class Fx25Collector {
+    constructor(onBlock) { this.onBlock = onBlock; this.hi = 0; this.lo = 0; this.open = []; }
+    bit(b) {
+      for (const c of this.open) {
+        c.bytes[c.n >> 3] |= b << (c.n & 7);
+        c.n++;
+      }
+      while (this.open.length && this.open[0].n === this.open[0].bytes.length * 8) this.done(this.open.shift());
+      this.lo = (this.lo >>> 1) | (this.hi << 31);
+      this.hi = (this.hi >>> 1) | (b << 31);
+      for (const [hi, lo, data, check] of FX25_TAGS) {
+        if (ones32(this.hi ^ hi) + ones32(this.lo ^ lo) > FX25_TAG_ERRORS) continue;
+        if (this.open.length < 4) { this.open.push({ bytes: new Uint8Array(data + check), n: 0, check }); this.open.sort((x, y) => (x.bytes.length * 8 - x.n) - (y.bytes.length * 8 - y.n)); }
+        break;
+      }
+    }
+    done(c) { if (this.onBlock) this.onBlock(c.bytes, c.check); }
+  }
+
+  // リード・ソロモン符号の誤り訂正（教科書にある作り方: シンドローム → Berlekamp-Massey → Chien 探索 → Forney）。
+  // 計算は 256 個の数の世界 GF(2^8) で行う（多項式 x^8+x^4+x^3+x^2+1、生成多項式の根は α^1 から）。
+  const GF_EXP = new Uint8Array(510), GF_LOG = new Uint8Array(256);
+  for (let i = 0, x = 1; i < 255; i++) { GF_EXP[i] = GF_EXP[i + 255] = x; GF_LOG[x] = i; x <<= 1; if (x & 256) x ^= 0x11D; }
+  const gfMul = (a, b) => (a && b ? GF_EXP[GF_LOG[a] + GF_LOG[b]] : 0);
+  const gfDiv = (a, b) => (a ? GF_EXP[GF_LOG[a] + 255 - GF_LOG[b]] : 0);
+  const polyAt = (p, x) => { let y = 0; for (let i = p.length - 1; i >= 0; i--) y = gfMul(y, x) ^ p[i]; return y; };   // p[0] が定数項
+
+  // block（データ＋検査 check バイト）をその場で直す。直した数を返す。直せなければ -1。
+  // 短いかたまりは、データと検査の間に 0 が並んで全部で 255 バイトあるものとして計算する
+  function rsFix(block, check) {
+    const data = block.length - check;
+    const power = (i) => (i < data ? 254 - i : block.length - 1 - i);   // 何番目のバイトが x の何乗の係数か
+    const syn = new Array(check).fill(0);
+    let bad = false;
+    for (let j = 0; j < check; j++) {
+      for (let i = 0; i < block.length; i++) if (block[i]) syn[j] ^= GF_EXP[(GF_LOG[block[i]] + (j + 1) * power(i)) % 255];
+      if (syn[j]) bad = true;
+    }
+    if (!bad) return 0;
+    // 誤りの場所の多項式 loc を求める
+    let loc = [1], prev = [1], len = 0, shift = 1, last = 1;
+    for (let k = 0; k < check; k++) {
+      let d = syn[k];
+      for (let i = 1; i <= len; i++) d ^= gfMul(loc[i] || 0, syn[k - i]);
+      if (!d) { shift++; continue; }
+      const next = loc.slice(), f = gfDiv(d, last);
+      for (let i = 0; i < prev.length; i++) next[i + shift] = (next[i + shift] || 0) ^ gfMul(f, prev[i]);
+      for (let i = 0; i < next.length; i++) next[i] = next[i] || 0;
+      if (2 * len <= k) { prev = loc; last = d; len = k + 1 - len; shift = 1; } else shift++;
+      loc = next;
+    }
+    if (len * 2 > check) return -1;
+    // 誤りの大きさ（Forney）。err = syn × loc の、check 次より下
+    const err = new Array(check).fill(0);
+    for (let i = 0; i < check; i++) for (let j = 0; j <= i && j < loc.length; j++) err[i] ^= gfMul(loc[j], syn[i - j]);
+    const slope = loc.map((v, i) => (i % 2 ? v : 0)).slice(1);            // loc の微分（2 で割った余りの世界なので奇数次だけ残る）
+    const fixes = [];
+    for (let i = 0; i < block.length; i++) {
+      const inv = GF_EXP[(255 - power(i)) % 255];
+      if (polyAt(loc, inv) !== 0) continue;
+      const den = polyAt(slope, inv);
+      if (!den) return -1;
+      fixes.push([i, gfDiv(polyAt(err, inv), den)]);
+    }
+    if (fixes.length !== len) return -1;                                  // 場所が足りない = 誤りが多すぎる
+    for (const [i, v] of fixes) block[i] ^= v;
+    return len;
+  }
+
+  // 直したデータの中から、フラグ（7E）で区切られた部分をビットの並びで取り出す
+  function flagged(bytes) {
+    const out = [];
+    let cur = null, ones = 0;
+    for (let i = 0; i < bytes.length * 8; i++) {
+      const b = (bytes[i >> 3] >> (i & 7)) & 1;
+      if (cur) cur.push(b);
+      if (b) { ones++; continue; }
+      if (ones === 6) { if (cur && cur.length > 8) out.push(cur.slice(0, -8)); cur = []; }
+      else if (ones > 6) cur = null;
+      ones = 0;
+    }
+    return out;
+  }
+
   const GAINS = [0.5, 0.8, 1, 1.4, 2, 3, 4.5];
 
   // FIR の係数を窓関数法（信号処理の教科書にある、ふつうの作り方）で作る。
@@ -110,6 +214,15 @@
     };
   }
 
+  // 生のビット（詰め物も含む）→ FCS が合えば中身のバイト（FCS を除く）、合わなければ null
+  function checkFcs(raw) {
+    const bits = destuff(raw);
+    const bytes = bits && toBytes(bits);
+    if (!bytes || bytes.length < 18) return null;
+    const body = bytes.slice(0, -2);
+    return A.crc16x25(body) === (bytes[bytes.length - 2] | (bytes[bytes.length - 1] << 8)) ? body : null;
+  }
+
   // アドレスの部分が AX.25 らしいか（怪しい音を直したときに間違ったものを通さないため）
   function plausible(body) {
     let i = 0;
@@ -141,17 +254,20 @@
       this.ws = 2 * Math.PI * A.SPACE_HZ / rate;
       this.t = 0;
       const step = A.AFSK_BAUD / rate;               // ビットの時計
-      this.slicers = GAINS.map((g) => new Slicer(g, step, (bits, tones, confs) => this.frame(bits, g, tones, confs), opt.pll));
-      this.last = { key: '', at: -1e9 };             // いくつもの係が同じフレームを読むので 1 回にまとめる
+      const block = (bytes, check) => this.block(bytes, check);
+      this.slicers = GAINS.map((g) => new Slicer(g, step, (bits, tones, confs) => this.frame(bits, g, tones, confs), opt.pll, block));
+      this.recent = [];                              // いくつもの係が同じフレームを読むので 1 回にまとめる
       this.level = 0;                                // 音の大きさ（RMS に近い値。表示用）
       this.hits = {};                                // どの g で読めたか（調べる用）
       this.fixed = 0;                                // 直して読めた数
+      this.held = [];                                // 怪しい音を直して読めたもの。FX.25 のかたまりの途中なら、終わりまで出さずに待つ
+      this.fxBlocks = 0; this.fxFrames = 0;          // FX.25 で直せたかたまり・それで初めて読めたフレームの数
       // もう 1 組: 1200・2200 Hz それぞれの強さを、山と谷を追って 0〜1 にそろえてから比べる係。
       // 強調のずれ（どちらかの音が弱い）を g の段の間でも合わせられる
       this.agc = [{ pk: 0, vl: 0 }, { pk: 0, vl: 0 }];
       const sec = (x) => 1 - Math.exp(-1 / (x * rate));
       this.atk = sec(0.0002); this.dec = sec(0.5);
-      this.agcSlicers = [0.85, 1, 1.18].map((g) => new Slicer(g, step, (bits, tones, confs) => this.frame(bits, 'a' + g, tones, confs), opt.pll));
+      this.agcSlicers = [0.85, 1, 1.18].map((g) => new Slicer(g, step, (bits, tones, confs) => this.frame(bits, 'a' + g, tones, confs), opt.pll, block));
     }
 
     push(samples) {
@@ -167,6 +283,7 @@
         const mn = this.norm(this.agc[0], m), sn = this.norm(this.agc[1], s);
         for (const sl of this.agcSlicers) sl.sample(mn, sn);
         this.sampleNo = (this.sampleNo || 0) + 1;
+        if (this.held.length && !this.fxOpen()) { const h = this.held; this.held = []; for (const [body, g] of h) this.frame2(body, g); }
       }
     }
 
@@ -178,15 +295,23 @@
       return w > 0 ? 0.5 + (x - a.vl) / w : 1;
     }
 
+    fxOpen() { return this.slicers.some((s) => s.fx.open.length) || this.agcSlicers.some((s) => s.fx.open.length); }
+
+    // FX.25 のかたまり: 誤りを直し、中のフレームのうち FCS が合ったものだけを通す
+    block(bytes, check) {
+      if (rsFix(bytes, check) < 0) return;
+      this.fxBlocks++;
+      for (const raw of flagged(bytes.subarray(0, bytes.length - check))) {
+        const body = checkFcs(raw);
+        if (!body) continue;
+        this.held = [];                              // 正しく直せたので、推測で直したものは捨てる
+        if (this.frame2(body, 'fx')) this.fxFrames++;
+      }
+    }
+
     frame(raw, g, tones, confs) {
       if (raw.length < 8 * 18 || raw.length > 8 * 340) return;
-      const check = (r) => {
-        const bits = destuff(r);
-        const bytes = bits && toBytes(bits);
-        if (!bytes || bytes.length < 18) return null;
-        const body = bytes.slice(0, -2);
-        return A.crc16x25(body) === (bytes[bytes.length - 2] | (bytes[bytes.length - 1] << 8)) ? body : null;
-      };
+      const check = checkFcs;
       let body = check(raw);
       if (!body) {
         // いちばん怪しい（1200 と 2200 の差が小さい）音を 1 つか 2 つ反対にしてみる（ソフト判定）。試すのは 78 通りだけ（偶然 FCS が合う心配が小さい）。
@@ -212,6 +337,7 @@
           if (body) this.fixed++;
         }
         if (!body) return;
+        if (this.fxOpen()) { this.held.push([body, g]); return; }   // 推測が違うこともあるので、FX.25 で直せるかを先に見る
       }
       this.frame2(body, g);
     }
@@ -219,9 +345,12 @@
     frame2(body, g) {
       this.hits[g] = (this.hits[g] || 0) + 1;
       const key = body.join(',');
-      if (key === this.last.key && this.sampleNo - this.last.at < this.rate) return;   // 1 秒以内の同じもの
-      this.last = { key, at: this.sampleNo };
+      // 2.5 秒以内の同じものは 1 回にする（FX.25 は、ふつうに読めたあと、かたまりの終わり（最大 約 1.7 秒後）にもう一度読める）
+      this.recent = this.recent.filter((r) => this.sampleNo - r.at < 2.5 * this.rate);
+      if (this.recent.some((r) => r.key === key)) return false;
+      this.recent.push({ key, at: this.sampleNo });
       this.onFrame(body);
+      return true;
     }
   }
 
