@@ -354,6 +354,18 @@
     }
   }
 
+  // 直前の n 点の音を輪にして覚える（WAV の保存用）
+  class Ring {
+    constructor(n) { this.buf = new Float32Array(n); this.pos = 0; this.full = false; }
+    push(x) { for (let i = 0; i < x.length; i++) { this.buf[this.pos++] = x[i]; if (this.pos >= this.buf.length) { this.pos = 0; this.full = true; } } }
+    read() {                                           // 古い順に並べた写し
+      if (!this.full) return this.buf.slice(0, this.pos);
+      const out = new Float32Array(this.buf.length);
+      out.set(this.buf.subarray(this.pos)); out.set(this.buf.subarray(0, this.pos), this.buf.length - this.pos);
+      return out;
+    }
+  }
+
   // フレーム（FCS なし）→ { src, dest, path, info, text }。おかしければ null
   function parseFrame(bytes) {
     const addrs = [];
@@ -401,7 +413,7 @@
     return { src: m[1].toUpperCase(), dest: m[2], path: m[3] ? m[3].slice(1).split(',') : [], info: m[4] };
   }
 
-  const RX = { AfskDemod, parseFrame, parseMessage, parseThirdParty };
+  const RX = { Ring, AfskDemod, parseFrame, parseMessage, parseThirdParty };
   if (typeof module !== 'undefined') module.exports = RX;
   else root.RX = RX;
 })(typeof window !== 'undefined' ? window : this);

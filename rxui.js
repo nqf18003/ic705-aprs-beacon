@@ -3,7 +3,9 @@
 'use strict';
 
 const rx = { starting: null, ctx: null, stream: null, node: null, demod: null, seen: new Map(), count: 0, meter: null, demo: false,
-  mon: null, rec: null, recPos: 0, recFull: false };
+  mon: null, ring: null, worker: null, level: 0, total: 0, gap: 0, recWait: null };
+// 別スレッドの部品（rxthread.js）。このファイルと同じ場所・同じ ?v=版 で読む
+const RX_THREAD = new URL('rxthread.js' + new URL(document.currentScript.src).search, document.currentScript.src).href;
 const REC_SEC = 30;   // いつも直前の 30 秒を覚えておき、「保存」で WAV にする
 
 async function rxListInputs() {
@@ -84,6 +86,54 @@ function rxFrame(bytes) {
   }
 }
 
+// 音を別スレッドで受けて解読する（rxthread.js）。始められなければ例外を出す
+async function rxThread(ctx, srcNode, mute, cancelled) {
+  if (!ctx.audioWorklet || typeof Worker === 'undefined') throw new Error(L('この端末は未対応', 'not supported on this device'));
+  const w = new Worker(RX_THREAD);
+  rx.worker = w;
+  try {
+    await new Promise((ok, ng) => {
+      const timer = setTimeout(() => ng(new Error(L('時間切れ', 'timed out'))), 10000);
+      w.onmessage = (e) => { if (e.data.k === 'ready') { clearTimeout(timer); ok(); } };
+      w.onerror = (e) => { clearTimeout(timer); ng(new Error(e.message || L('読み込みに失敗', 'failed to load'))); };
+    });
+    await ctx.audioWorklet.addModule(RX_THREAD);
+    if (cancelled()) { w.terminate(); return; }
+    const node = new AudioWorkletNode(ctx, 'rx-tap', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' });
+    const ch = new MessageChannel();
+    w.onmessage = (e) => {
+      if (rx.worker !== w) return;   // 止めたあとに届いたもの
+      const d = e.data;
+      if (d.k === 'level') { rx.level = d.level; rx.total = d.total; rx.gap = d.gap; }
+      else if (d.k === 'frame') rxFrame(d.bytes);
+      else if (d.k === 'rec' && rx.recWait) { rx.recWait(d.x); rx.recWait = null; }
+    };
+    // 受信の途中で止まったら、気づけるように受信を止めて知らせる
+    w.onerror = (e) => { if (rx.worker === w) { rxStop(true); log(L(`受信の処理が止まりました（${e.message || ''}）。「受信開始」を押し直してください`, `The receiver stopped working (${e.message || ''}). Press "Start RX" again`)); } };
+    w.postMessage({ k: 'start', rate: ctx.sampleRate, sec: REC_SEC, port: ch.port1 }, [ch.port1]);
+    node.port.postMessage(ch.port2, [ch.port2]);
+    rx.node = node;
+    srcNode.connect(node); node.connect(mute);
+  } catch (e) {
+    w.terminate();
+    if (rx.worker === w) rx.worker = null;
+    throw e;
+  }
+}
+
+// 今までの受け方（画面と同じスレッド）。別スレッドが使えない端末のために残す
+function rxSameThread(ctx, srcNode, mute) {
+  rx.node = ctx.createScriptProcessor(4096, 1, 1);
+  rx.demod = new RX.AfskDemod(ctx.sampleRate, rxFrame);
+  rx.ring = new RX.Ring(Math.round(ctx.sampleRate * REC_SEC));
+  rx.node.onaudioprocess = (ev) => {
+    const x = ev.inputBuffer.getChannelData(0);
+    rx.demod.push(x);
+    rx.ring.push(x);
+  };
+  srcNode.connect(rx.node); rx.node.connect(mute);
+}
+
 async function rxStart() {
   if (rx.ctx || rx.starting) return;
   // 準備中（周波数の切り替え・マイクの許可待ち）にもう一度押されても二重に始めない。準備中に「受信停止」を押したらやめる（2026-12-22）
@@ -108,18 +158,17 @@ async function rxStart() {
     if (rx.ctx.state === 'suspended') { try { await rx.ctx.resume(); } catch (e) { /* 無視 */ } }
     if (cancelled()) return;
     const srcNode = rx.ctx.createMediaStreamSource(rx.stream);
-    rx.node = rx.ctx.createScriptProcessor(4096, 1, 1);
-    rx.demod = new RX.AfskDemod(rx.ctx.sampleRate, rxFrame);
-    rx.rec = new Float32Array(Math.round(rx.ctx.sampleRate * REC_SEC)); rx.recPos = 0; rx.recFull = false;
-    rx.node.onaudioprocess = (ev) => {
-      const x = ev.inputBuffer.getChannelData(0);
-      rx.demod.push(x);
-      // 直前の 30 秒を輪にして覚える
-      for (let i = 0; i < x.length; i++) { rx.rec[rx.recPos++] = x[i]; if (rx.recPos >= rx.rec.length) { rx.recPos = 0; rx.recFull = true; } }
-    };
     const mute = rx.ctx.createGain();
     mute.gain.value = 0;   // 聞いた音は鳴らさない（つながないと動かないブラウザーがあるので 0 でつなぐ）
-    srcNode.connect(rx.node); rx.node.connect(mute); mute.connect(rx.ctx.destination);
+    mute.connect(rx.ctx.destination);
+    rx.level = 0; rx.total = 0; rx.gap = 0;
+    try { await rxThread(rx.ctx, srcNode, mute, cancelled); }
+    catch (e) {
+      if (cancelled()) return;
+      log(L(`別スレッドで受信できないので、画面と同じスレッドで受信します（${e.message}）`, `Cannot receive in a separate thread, so using the page thread (${e.message})`));
+      rxSameThread(rx.ctx, srcNode, mute);
+    }
+    if (cancelled()) return;
     // モニター: 入ってきた音をそのまま鳴らす（チェックのときだけ大きさ 1）
     rx.mon = rx.ctx.createGain();
     rx.mon.gain.value = $('rxMon').checked ? 1 : 0;
@@ -127,7 +176,7 @@ async function rxStart() {
     await rxSetOut();
     if (cancelled()) return;
     rx.meter = setInterval(() => {
-      const v = Math.sqrt(rx.demod ? rx.demod.level : 0);
+      const v = Math.sqrt(rx.demod ? rx.demod.level : rx.level);
       $('rxLevel').value = Math.min(1, v * 3);
       $('rxLevelText').textContent = v > 0.0001 ? `${(20 * Math.log10(v)).toFixed(0)} dB` : L('音なし', 'no audio');
     }, 200);
@@ -148,21 +197,21 @@ async function rxSetOut() {
 }
 
 // 直前の 30 秒を WAV で保存する（ダウンロードのフォルダーへ）
-function rxSave() {
-  if (!rx.rec || !rx.ctx) { log(L('「受信開始」を押してから保存してください', 'Press "Start RX" before saving')); return; }
-  const n = rx.recFull ? rx.rec.length : rx.recPos;
+async function rxSave() {
+  const ctx = rx.ctx;
+  if (!ctx || (!rx.worker && !rx.ring)) { log(L('「受信開始」を押してから保存してください', 'Press "Start RX" before saving')); return; }
+  if (rx.recWait) return;   // 受け取り待ち
+  const out = rx.worker ? await new Promise((ok) => { rx.recWait = ok; rx.worker.postMessage({ k: 'rec' }); }) : rx.ring.read();
+  const n = out ? out.length : 0, rate = ctx.sampleRate;
   if (n < 100) { log(L('まだ音がありません', 'No audio yet')); return; }
-  const out = new Float32Array(n);
-  if (rx.recFull) { out.set(rx.rec.subarray(rx.recPos)); out.set(rx.rec.subarray(0, rx.recPos), rx.rec.length - rx.recPos); }
-  else out.set(rx.rec.subarray(0, n));
   const d = new Date();
   const two = (v) => String(v).padStart(2, '0');
   const name = `aprs-rx-${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}.wav`;
-  const url = URL.createObjectURL(new Blob([APRS.toWav(out, rx.ctx.sampleRate)], { type: 'audio/wav' }));
+  const url = URL.createObjectURL(new Blob([APRS.toWav(out, rate)], { type: 'audio/wav' }));
   const a = document.createElement('a');
   a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
-  log(L(`直前の ${(n / rx.ctx.sampleRate).toFixed(0)} 秒を保存しました: ${name}（ダウンロードのフォルダー）`, `Saved the last ${(n / rx.ctx.sampleRate).toFixed(0)} s: ${name} (in your Downloads folder)`));
+  log(L(`直前の ${(n / rate).toFixed(0)} 秒を保存しました: ${name}（ダウンロードのフォルダー）`, `Saved the last ${(n / rate).toFixed(0)} s: ${name} (in your Downloads folder)`));
 }
 
 // 受信を始められなかったときの直し方（2026-12-19 ユーザーの希望。Windows の Chrome でマイクが「ブロック」になっていて NotAllowedError が出た）
@@ -187,10 +236,12 @@ async function rxLost() {
 async function rxStop(quiet) {
   rx.starting = null;
   if (rx.meter) { clearInterval(rx.meter); rx.meter = null; }
+  if (rx.worker) { rx.worker.terminate(); rx.worker = null; }
+  if (rx.recWait) { rx.recWait(null); rx.recWait = null; }
   if (rx.node) { rx.node.onaudioprocess = null; try { rx.node.disconnect(); } catch (e) { /* 無視 */ } rx.node = null; }
   if (rx.stream) { rx.stream.getTracks().forEach((tr) => tr.stop()); rx.stream = null; }
   const ctx = rx.ctx;
-  rx.ctx = null; rx.demod = null; rx.mon = null;
+  rx.ctx = null; rx.demod = null; rx.ring = null; rx.mon = null;
   $('rxStartBtn').disabled = false; $('rxStopBtn').disabled = true;
   $('rxLevel').value = 0; $('rxLevelText').textContent = '　';
   if (ctx) { try { await ctx.close(); } catch (e) { /* 無視 */ } }
