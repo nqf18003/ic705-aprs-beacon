@@ -311,9 +311,14 @@ function showPlaces() {
 }
 
 // ---- 4. 送り方: 周波数とモードを合わせて、あとで戻す ----
-// レピーターの一覧 REPEATERS（repeaters.js）は 2026-12-23 に外した（元のデータの作者に利用の許可をお願いするまで）。
-// 一覧を読み込んでいないときは空にし、レピーターは無線機の DR モードで選んでもらう
-const REP_LIST = typeof REPEATERS === 'undefined' ? [] : REPEATERS;
+// レピーターの一覧（2026-12-23 から）: ページには入れず、使う人が無線機から書き出した CSV を読み込む（replist.js）。
+// localStorage の repList に { file, date, list } で覚える（この端末だけ。どこにも送らない）
+let repBook = null;
+try {
+  const b = JSON.parse(load('repList', 'null'));
+  if (b && Array.isArray(b.list) && b.list.length) repBook = b;
+} catch (e) { /* こわれていたら、無いものとして扱う */ }
+const repList = () => repBook ? repBook.list : [];
 // APRS の周波数（2026-12-20 ユーザーの依頼で選べるように。前は 144.660 MHz に決め打ち）。
 // 送信設定の #aprsFreq（一覧）か、「その他」なら #aprsFreqOther（MHz）。localStorage の aprsMhz に "144.660" の形で覚える
 const APRS_MHZ_MIN = 144, APRS_MHZ_MAX = 148;
@@ -350,38 +355,80 @@ function rigNote(what, hz, mode, dup) {
     save('rigHist', JSON.stringify(h.slice(-50)));
   } catch (e) { /* 記録できなくても送信は続ける */ }
 }
-const rptCall = (call, module) => (call + '       ').slice(0, 7) + module;   // 7 文字目までコールサイン、8 文字目がモジュール
 
-// 近いレピーター。位置（lat, lon）から距離の近い順に [{ i, rep, km }]。G（ゲートウェイ）の無い局は後ろ
-// 局の位置は市区町村（生駒山などは山）のおおよその位置で、数 km ずれることがある（2026-12-16）
+// 近いレピーター。位置（lat, lon）から距離の近い順に [{ rep, km }]。ゲートウェイの無い局は後ろ、位置の分からない局は出さない
 function distKm(lat1, lon1, lat2, lon2) {
   const r = Math.PI / 180;
   const a = Math.sin((lat2 - lat1) * r / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin((lon2 - lon1) * r / 2) ** 2;
   return 6371 * 2 * Math.asin(Math.sqrt(a));
 }
 function nearRepeaters(lat, lon) {
-  return REP_LIST.map((rep, i) => ({ i, rep, km: distKm(lat, lon, rep[5], rep[6]) }))
-    .sort((a, b) => (b.rep[4] - a.rep[4]) || (a.km - b.km));
+  return repList().filter((rep) => rep.lat != null).map((rep) => ({ rep, km: distKm(lat, lon, rep.lat, rep.lon) }))
+    .sort((a, b) => (!!b.rep.gw - !!a.rep.gw) || (a.km - b.km));
 }
 const FAR_KM = 60;   // これより遠ければ「近くに一覧の局がない」
 // 位置から近い局を選んで 4 の一覧を合わせる。選んだ局か null
 function pickNearRepeater(lat, lon) {
   const list = nearRepeaters(lat, lon);
-  const top = list.slice(0, 3).map((x) => `${x.rep[0]} ${x.rep[1]} ${x.km.toFixed(0)} km`).join(L('、', ', '));
+  const top = list.slice(0, 3).map((x) => `${x.rep.id} ${x.rep.name} ${x.km.toFixed(0)} km`).join(L('、', ', '));
+  if (!list.length) { $('repNear').textContent = L('リストに位置の分かる局がありません', 'No repeater in the list has a position'); return null; }
   $('repNear').textContent = L(`近い順: ${top}`, `Nearest: ${top}`);
   const best = list[0];
   if (!best || best.km > FAR_KM) {
     $('repNear').textContent += L(`（${FAR_KM} km 以内に一覧の局がありません）`, ` (no listed repeater within ${FAR_KM} km)`);
     return null;
   }
-  $('rep').value = best.rep[0];
+  $('rep').value = best.rep.id;
   save('rep', $('rep').value);
   return best;
 }
 
 function chosenRepeater() {
   const i = $('rep').value;
-  return i === '' ? null : REP_LIST.find((r) => r[0] === i) || null;
+  return i === '' ? null : repList().find((r) => r.id === i) || null;
+}
+
+// 読み込んだ一覧を選ぶ欄に出す（地域ごと。順番はファイルのとおり）。先頭は「本体の今の設定のまま」
+function showRepList() {
+  const sel = $('rep'), groups = new Map();
+  sel.replaceChildren(new Option(L('本体の今の設定のまま（DR モードで選んだ局）', 'As currently set on the radio (repeater selected in DR mode)'), ''));
+  for (const r of repList()) {
+    if (!groups.has(r.area)) {
+      const g = document.createElement('optgroup');
+      g.label = r.area || L('（グループ名なし）', '(no group name)');
+      groups.set(r.area, g);
+      sel.appendChild(g);
+    }
+    const place = r.sub ? L(`${r.name}（${r.sub}）`, `${r.name} (${r.sub})`) : r.name;
+    groups.get(r.area).appendChild(new Option(`${r.id}　${place}　${RepList.mhz(r.hz)} MHz${r.gw ? '' : L('　ゲートなし', '  no gateway')}`, r.id));
+  }
+  // 前に選んだ局。2026-12-22 までの版はモジュール（A）なしのコールサインで覚えていた
+  const v = load('rep', ''), hit = v && (repList().find((r) => r.id === v) || repList().find((r) => r.id === (v + '       ').slice(0, 7) + 'A'));
+  sel.value = hit ? hit.id : '';
+  const n = repList().length;
+  $('nearBtn').hidden = $('repClear').hidden = !n;
+  $('repInfo').textContent = n ? L(`${n} 局（${repBook.file}、${repBook.date} に読み込み）`, `${n} repeaters (${repBook.file}, loaded ${repBook.date})`) : L('まだ読み込んでいません', 'Not loaded yet');
+}
+
+async function loadRepFile(f) {
+  const say = (t) => { $('repInfo').textContent = t; log(t); };
+  if (f.size > 5_000_000) { say(L('ファイルが大きすぎます（レピーターリストの CSV を選んでください）', 'The file is too large (choose the repeater list CSV)')); return; }
+  let r;
+  try { r = RepList.parse(RepList.decode(await f.arrayBuffer())); } catch (e) { say(L(`ファイルを読めませんでした（${e.message}）`, `Could not read the file (${e.message})`)); return; }
+  if (r.err) {
+    say(r.err === 'format' ? L('レピーターリストの CSV ではないようです（前のリストのままです）', 'This does not look like a repeater list CSV (the previous list is kept)')
+      : L('使える局がありませんでした（144・430 MHz 帯の DV で、無線機で「使う」にした局だけを読みます。前のリストのままです）', 'No usable repeaters found (only DV repeaters on 144/430 MHz that are set to be used on the radio; the previous list is kept)'));
+    return;
+  }
+  repBook = { file: f.name, date: new Date().toLocaleDateString(EN ? 'en-CA' : 'ja-JP'), list: r.list };
+  const text = JSON.stringify(repBook);
+  save('repList', text);
+  showRepList();
+  const notes = [];
+  if (r.bad) notes.push(L(`読めなかった行 ${r.bad}`, `${r.bad} unreadable rows`));
+  if (load('repList', '') !== text) notes.push(L('この端末に保存できませんでした。ページを閉じると消えます', 'could not be saved on this device; it will be lost when the page is closed'));
+  if (notes.length) $('repInfo').textContent += `　${notes.join(L('。', '; '))}`;
+  log(L(`レピーターリストを読み込みました: ${$('repInfo').textContent}`, `Loaded the repeater list: ${$('repInfo').textContent}`));
 }
 
 // 送る前の周波数などを覚えて、送る用に合わせる。戻す情報（合わせなかったときは null）か、{ err }
@@ -391,7 +438,7 @@ async function tuneFor(dprs) {
   if (dprs && !rep) {
     // 本体で選んだ局のまま。DV になっているかだけ見る
     const m = await radio.readMode();
-    if (m && m[0] !== DV) return { err: L('無線機が DV モードではありません（無線機の DR モードでレピーターを選んでから送信してください。「切り替え」が「固定」のときは、ほかに変えてください）', 'The radio is not in DV mode (select a repeater in DR mode on the radio before sending; if Switching is set to Lock, choose another option)') };
+    if (m && m[0] !== DV) return { err: L('無線機が DV モードではありません（レピーターを一覧から選ぶか、無線機の DR モードで選んでから送信してください。DR モードで選ぶときは、「切り替え」の「固定」は使えません）', 'The radio is not in DV mode (choose a repeater from the list, or select one in DR mode on the radio before sending; with DR mode, do not set Switching to Lock)') };
     return null;
   }
   await mainBand();
@@ -411,13 +458,13 @@ async function tuneFor(dprs) {
     if (!await retry(() => radio.setMode(FM, 0x01, 0x01))) return fail(L('モード（FM-D）', 'mode (FM-D)'));
     log(L(`${aprsMhz()} MHz・FM-D に切り替えました`, `Switched to ${aprsMhz()} MHz FM-D`));
   } else {
-    const [call, , mhz, shift, gw] = rep;
-    if (!await retry(() => radio.setFreq(Math.round(mhz * 1e6)))) return fail(L('周波数', 'frequency'));
+    if (!await retry(() => radio.setFreq(rep.hz))) return fail(L('周波数', 'frequency'));
     if (!await retry(() => radio.setModeOnly(DV))) return fail(L('モード（DV）', 'mode (DV)'));
-    if (!await retry(() => radio.setDuplex(shift === '-' ? 0x11 : 0x12))) return fail(L('シフト', 'shift'));
-    if (saved.off !== 5_000_000 && !await retry(() => radio.setOffset(5_000_000))) return fail(L('送信のずれ（5 MHz）', 'TX offset (5 MHz)'));
-    if (!await retry(() => radio.setDvCalls('CQCQCQ', rptCall(call, 'A'), gw ? rptCall(call, 'G') : ''))) return fail(L('D-STAR のコールサイン', 'D-STAR callsigns'));
-    log(L(`${call}（${mhz.toFixed(2)} MHz・DV・${shift}5 MHz）に切り替えました`, `Switched to ${call} (${mhz.toFixed(2)} MHz, DV, ${shift}5 MHz)`));
+    if (!await retry(() => radio.setDuplex(rep.shift === '-' ? 0x11 : 0x12))) return fail(L('シフト', 'shift'));
+    saved.usedOff = rep.off;   // 戻すときに、ずれを変えたかどうかを見る
+    if (saved.off !== rep.off && !await retry(() => radio.setOffset(rep.off))) return fail(L(`送信のずれ（${rep.off / 1e6} MHz）`, `TX offset (${rep.off / 1e6} MHz)`));
+    if (!await retry(() => radio.setDvCalls('CQCQCQ', rep.id, rep.gw))) return fail(L('D-STAR のコールサイン', 'D-STAR callsigns'));
+    log(L(`${rep.id}（${RepList.mhz(rep.hz)} MHz・DV・${rep.shift}${rep.off / 1e6} MHz）に切り替えました`, `Switched to ${rep.id} (${RepList.mhz(rep.hz)} MHz, DV, ${rep.shift}${rep.off / 1e6} MHz)`));
   }
   await sleep(300);
   return saved;
@@ -448,7 +495,7 @@ async function restoreTune(saved) {
     if (saved.dup == null && radio.isIc9700 && !await retry(() => radio.setDuplex(0x10))) bad.push(L('シフト', 'shift'));
     if (!await retry(() => radio.setMode(...saved.mode.slice(0, 3)))) bad.push(L('モード', 'mode'));
     if (!await retry(() => radio.setFreq(saved.hz))) bad.push(L('周波数', 'frequency'));
-    if (saved.off != null && saved.off !== 5_000_000 && !await retry(() => radio.setOffset(saved.off))) bad.push(L('送信のずれ', 'TX offset'));
+    if (saved.off != null && saved.usedOff != null && saved.off !== saved.usedOff && !await retry(() => radio.setOffset(saved.off))) bad.push(L('送信のずれ', 'TX offset'));
     if (saved.calls && !await retry(() => radio.setDvCalls(saved.calls.slice(0, 8), saved.calls.slice(8, 16), saved.calls.slice(16, 24)))) bad.push(L('D-STAR のコールサイン', 'D-STAR callsigns'));
     if (!radio.connected) { lost(); return; }
     // 読み直して確かめる
@@ -633,7 +680,7 @@ async function transmitDprs(p, note) {
   if (ok && !stopReq && DEBUG && $('repAck').checked) await readRepeaterReply();
   if (autoWas && autoWas[0] === 0x00) await radio.cmdOk([0x20, 0x00, 0x00, 0x00]);   // 元が OFF なら戻す
   const rep = chosenRepeater();
-  if (ok) sentLog(L(`D-PRS ${p.line.trim()}　[${rep && tuneMode() !== 'off' ? rep[0] : '本体で選んだ局'}・${note}]`, `D-PRS ${p.line.trim()}  [${rep && tuneMode() !== 'off' ? rep[0] : 'repeater set on the radio'}, ${note}]`));
+  if (ok) sentLog(L(`D-PRS ${p.line.trim()}　[${rep && tuneMode() !== 'off' ? rep.id : '本体で選んだ局'}・${note}]`, `D-PRS ${p.line.trim()}  [${rep && tuneMode() !== 'off' ? rep.id : 'repeater set on the radio'}, ${note}]`));
   return ok;
 }
 
@@ -1088,19 +1135,21 @@ function init() {
   preview();
 
   // 4. 送り方
-  // 地域ごとにまとめて出す（地域の順は repeaters.js の並び）
-  const groups = new Map();
-  for (const r of REP_LIST) { if (!groups.has(r[7])) groups.set(r[7], []); groups.get(r[7]).push(r); }
-  for (const [area, list] of groups) {
-    const g = document.createElement('optgroup');
-    g.label = area;
-    for (const [call, place, mhz, shift, gw] of list) g.appendChild(new Option(L(`${call}　${place}　${mhz.toFixed(2)} MHz（${shift}5）${gw ? '' : '　ゲートなし'}`, `${call}  ${place}  ${mhz.toFixed(2)} MHz (${shift}5)${gw ? '' : '  no gateway'}`), call));
-    $('rep').appendChild(g);
-  }
-  $('rep').appendChild(new Option(L('本体の今の設定のまま（DR モードで選んだ局）', 'As currently set on the radio (repeater selected in DR mode)'), ''));
-  for (const k of ['kind', 'rep']) { $(k).value = load(k, $(k).value); }
-  if ($('rep').selectedIndex < 0) $('rep').value = '';   // 前に選んだ局が一覧に無い → 本体の設定のまま
-  $('nearRow').hidden = !REP_LIST.length;
+  $('kind').value = load('kind', $('kind').value);
+  showRepList();
+  $('repLoad').addEventListener('click', () => $('repFile').click());
+  $('repFile').addEventListener('change', async () => {
+    const f = $('repFile').files[0];
+    $('repFile').value = '';   // 同じファイルをもう一度選べるように
+    if (f) await loadRepFile(f);
+  });
+  $('repClear').addEventListener('click', () => {
+    if (!confirm(L('読み込んだレピーターリストを、この端末から消しますか？', 'Remove the loaded repeater list from this device?'))) return;
+    forget('repList');
+    repBook = null;
+    $('repNear').textContent = '';
+    showRepList();
+  });
   // 前の版のチェック（autoTune）を外していた人は「切り替えない」に
   $('tuneMode').value = load('tuneMode', load('autoTune', '1') === '0' ? 'off' : 'swap');
   const showKind = () => { $('dprsBox').hidden = !isDprs(); preview(); };
@@ -1114,7 +1163,7 @@ function init() {
     if (p.err) { $('repNear').textContent = p.err; return; }
     showPosition(p);
     const near = pickNearRepeater(p.lat, p.lon);
-    if (near) log(L(`近いレピーターを選びました: ${near.rep[0]} ${near.rep[1]}（約 ${near.km.toFixed(0)} km）`, `Selected the nearest repeater: ${near.rep[0]} ${near.rep[1]} (about ${near.km.toFixed(0)} km)`));
+    if (near) log(L(`近いレピーターを選びました: ${near.rep.id} ${near.rep.name}（約 ${near.km.toFixed(0)} km）`, `Selected the nearest repeater: ${near.rep.id} ${near.rep.name} (about ${near.km.toFixed(0)} km)`));
   });
   $('tuneMode').addEventListener('change', () => {
     save('tuneMode', $('tuneMode').value);

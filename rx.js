@@ -1,5 +1,5 @@
 // APRS の受信（実験）: 音（AFSK 1200 bps）→ ビット → AX.25 のフレーム → 人が読む形。画面にはさわらない（試験からも使う）。
-// 作り: 狭い帯域通過 → 1200 Hz と 2200 Hz の強さ（ゆるい低域通過。Dire Wolf の A と同じ形）を比べる → ビットの区切りを合わせる（DPLL）
+// 作り: 狭い帯域通過 → 1200 Hz と 2200 Hz の強さ（低域通過でならす）を比べる → ビットの区切りを合わせる（DPLL）
 // → NRZI を戻す → フラグとビットの詰め物を外す → FCS を確かめる（合わなければ 1 ビット直し・怪しい音を 1〜2 個反対にして試す）。
 'use strict';
 
@@ -7,7 +7,7 @@
   const A = (typeof APRS !== 'undefined') ? APRS : require('./aprs.js');   // 画面では aprs.js の APRS（先に読む）
 
   // ビットを読む係。2200 Hz を何倍して 1200 Hz と比べるか（g）ごとに 1 つ。無線機の FM の強調（ディエンファシス）で
-  // 2200 Hz が弱くなったり強くなったりするので、いくつかの g で同時に読み、どれかで読めればよい（Dire Wolf と同じ考え）。
+  // 2200 Hz が弱くなったり強くなったりするので、いくつかの g で同時に読み、どれかで読めればよい。
   class Slicer {
     constructor(g, step, onBits, pll) { this.pll = pll || 0.3; this.g = g; this.step = step; this.onBits = onBits; this.sliced = 0; this.phase = 0; this.lastTone = 0; this.ones = 0; this.raw = null; }
     sample(m, s) {
@@ -72,41 +72,31 @@
 
   const GAINS = [0.5, 0.8, 1, 1.4, 2, 3, 4.5];
 
-  // 2 次の IIR（RBJ の式）。低い音（FM の雑音・トーンスケルチ）と高い音を落とす
-  function biquad(type, f, q, rate) {
-    const w = 2 * Math.PI * f / rate, c = Math.cos(w), al = Math.sin(w) / (2 * q);
-    const b = type === 'hp' ? [(1 + c) / 2, -(1 + c), (1 + c) / 2] : [(1 - c) / 2, 1 - c, (1 - c) / 2];
-    const a0 = 1 + al;
-    const k = { b0: b[0] / a0, b1: b[1] / a0, b2: b[2] / a0, a1: -2 * c / a0, a2: (1 - al) / a0, x1: 0, x2: 0, y1: 0, y2: 0 };
-    return (x) => {
-      const y = k.b0 * x + k.b1 * k.x1 + k.b2 * k.x2 - k.a1 * k.y1 - k.a2 * k.y2;
-      k.x2 = k.x1; k.x1 = x; k.y2 = k.y1; k.y1 = y;
-      return y;
-    };
+  // FIR の係数を窓関数法（信号処理の教科書にある、ふつうの作り方）で作る。
+  // 理想の低域通過（sinc）を n 点で切り、切り口を Kaiser 窓でなだらかにして、直流の利得を 1 にそろえる。
+  // f は標本化周波数に対する比。beta は窓のなだらかさ（0 = 切りっぱなし、大きいほどなだらか）
+  function bessel0(x) {                              // 第 1 種変形ベッセル関数 I0（べき級数）
+    let sum = 1, term = 1;
+    for (let k = 1; term > 1e-9 * sum; k++) { term *= (x / (2 * k)) ** 2; sum += term; }
+    return sum;
   }
+  function lowpassTaps(f, n, beta) {
+    const mid = (n - 1) / 2;
+    const h = new Float32Array(n).map((_, i) => {
+      const x = i - mid;
+      const ideal = x === 0 ? 2 * f : Math.sin(2 * Math.PI * f * x) / (Math.PI * x);
+      return ideal * bessel0(beta * Math.sqrt(Math.max(0, 1 - (x / mid) ** 2)));
+    });
+    const dc = h.reduce((a, b) => a + b, 0);
+    return h.map((v) => v / dc);
+  }
+  // 帯域通過 = 高いほうまで通す低域通過 − 低いほうまで通す低域通過
+  function bandpassTaps(f1, f2, n, beta) {
+    const low = lowpassTaps(f1, n, beta);
+    return lowpassTaps(f2, n, beta).map((v, i) => v - low[i]);
+  }
+  const odd = (x) => 2 * Math.round((x - 1) / 2) + 1;   // いちばん近い奇数（真ん中の点がある長さ）
 
-  // FIR の係数。帯域通過（窓なし = 切り落とし）と、ゆるい低域通過（Dire Wolf の「rrc」と同じ式、ビット間の混ざりを減らす）
-  function bandpassTaps(f1, f2, n) {
-    const c = (n - 1) / 2, h = new Float32Array(n);
-    for (let j = 0; j < n; j++) {
-      const k = j - c;
-      h[j] = k === 0 ? 2 * (f2 - f1) : (Math.sin(2 * Math.PI * f2 * k) - Math.sin(2 * Math.PI * f1 * k)) / (Math.PI * k);
-    }
-    return h;
-  }
-  function rrcTaps(n, rolloff, sps) {
-    const h = new Float32Array(n);
-    let sum = 0;
-    for (let k = 0; k < n; k++) {
-      const t = (k - (n - 1) / 2) / sps;
-      const sinc = Math.abs(t) < 0.001 ? 1 : Math.sin(Math.PI * t) / (Math.PI * t);
-      const at = Math.abs(rolloff * t);
-      const win = at > 0.499 && at < 0.501 ? Math.PI / 4 : Math.cos(Math.PI * rolloff * t) / (1 - (2 * rolloff * t) ** 2);
-      h[k] = sinc * win; sum += h[k];
-    }
-    for (let k = 0; k < n; k++) h[k] /= sum;
-    return h;
-  }
   // 係数 h で畳み込む係。値を 2 回書いて（buf の長さ 2n）いつも続いた並びで掛けられるようにする
   function firFilter(h) {
     const n = h.length, buf = new Float32Array(2 * n);
@@ -133,25 +123,20 @@
     return false;
   }
 
+  // フィルターの幅（Hz）・長さ（ビット）・窓のなだらかさ。2026-12-23 に実機の録音と雑音入りの試験の音で測って決めた（CLAUDE.md）
+  const FILTER = { lo: 1000, hi: 2400, preBits: 8, preBeta: 2, cut: 650, lpBits: 3, lpBeta: 2 };
+
   class AfskDemod {
     // onFrame(bytes) は FCS が合ったフレームごとに呼ぶ（FCS の 2 バイトを除いたもの）
     constructor(rate, onFrame, opt) {
-      opt = Object.assign({ dw: true }, opt);   // 初めは Dire Wolf の形（2026-12-17: 実機の録音で、これでやっと読めた）
+      opt = Object.assign({}, FILTER, opt);          // 試験で幅・長さを変えられるように
       this.rate = rate;
       this.onFrame = onFrame;
-      const n = Math.round(rate / A.AFSK_BAUD * (opt.win || 1));   // 1 ビット分の窓
-      this.n = n;
-      this.ring = new Float32Array(n * 4);           // 窓の中の mark・space の複素数（re, im）（dw でないとき）
-      // Dire Wolf の A と同じ形（opt.dw）: 狭い帯域通過（1014〜2386 Hz、約 8 ビット分の長さ）と、2.8 ビット分のゆるい低域通過
-      if (opt.dw) {
-        const sps = rate / A.AFSK_BAUD;
-        const pre = firFilter(bandpassTaps((A.MARK_HZ - 0.155 * A.AFSK_BAUD) / rate, (A.SPACE_HZ + 0.155 * A.AFSK_BAUD) / rate, Math.round(8.685 * sps) | 1));
-        this.pre = pre;
-        const lp = rrcTaps(Math.round((opt.rrc || 2.8) * sps), 0.2, sps);
-        this.lps = [0, 1, 2, 3].map(() => firFilter(lp));
-      }
-      this.pos = 0;
-      this.sum = [0, 0, 0, 0];                       // mark re・im、space re・im の窓の合計
+      // 前: 2 つの音のあたりだけを通す。後: 1200・2200 Hz との掛け算のあと、ビットの速さより速い揺れを落とす
+      const sps = rate / A.AFSK_BAUD;                // 1 ビットの点の数
+      this.pre = firFilter(bandpassTaps(opt.lo / rate, opt.hi / rate, odd(opt.preBits * sps), opt.preBeta));
+      const lp = lowpassTaps(opt.cut / rate, odd(opt.lpBits * sps), opt.lpBeta);
+      this.lps = [0, 1, 2, 3].map(() => firFilter(lp));   // mark re・im、space re・im
       this.wm = 2 * Math.PI * A.MARK_HZ / rate;
       this.ws = 2 * Math.PI * A.SPACE_HZ / rate;
       this.t = 0;
@@ -161,20 +146,15 @@
       this.level = 0;                                // 音の大きさ（RMS に近い値。表示用）
       this.hits = {};                                // どの g で読めたか（調べる用）
       this.fixed = 0;                                // 直して読めた数
-      // もう 1 組: 1200・2200 Hz それぞれの強さを、山と谷を追って 0〜1 にそろえてから比べる係（Dire Wolf の AGC と同じ考え）。
+      // もう 1 組: 1200・2200 Hz それぞれの強さを、山と谷を追って 0〜1 にそろえてから比べる係。
       // 強調のずれ（どちらかの音が弱い）を g の段の間でも合わせられる
       this.agc = [{ pk: 0, vl: 0 }, { pk: 0, vl: 0 }];
       const sec = (x) => 1 - Math.exp(-1 / (x * rate));
       this.atk = sec(0.0002); this.dec = sec(0.5);
       this.agcSlicers = [0.85, 1, 1.18].map((g) => new Slicer(g, step, (bits, tones, confs) => this.frame(bits, 'a' + g, tones, confs), opt.pll));
-      // 900〜2600 Hz の外を落とす（2026-12-17: 実機の録音で、これが無いと形にもならなかった）
-      const h1 = biquad('hp', opt.lo || 900, 0.7, rate), h2 = biquad('hp', opt.lo || 900, 0.7, rate);
-      const l1 = biquad('lp', opt.hi || 2600, 0.7, rate), l2 = biquad('lp', opt.hi || 2600, 0.7, rate);
-      if (!opt.dw) this.pre = (x) => l2(l1(h2(h1(x))));
     }
 
     push(samples) {
-      const { ring } = this;
       for (let k = 0; k < samples.length; k++) {
         const x = this.pre(samples[k]);
         this.level = this.level * 0.9995 + x * x * 0.0005;
@@ -182,17 +162,7 @@
         this.t++;
         if (this.t > 1e9) this.t = 0;                // 長く聞いても数が大きくなりすぎないように（位相が少しずれるだけ）
         const v0 = x * Math.cos(pm), v1 = -x * Math.sin(pm), v2 = x * Math.cos(ps), v3 = -x * Math.sin(ps);
-        const i = this.pos * 4;
-        if (this.lps) {
-          this.sum[0] = this.lps[0](v0); this.sum[1] = this.lps[1](v1); this.sum[2] = this.lps[2](v2); this.sum[3] = this.lps[3](v3);
-        } else {
-          this.sum[0] += v0 - ring[i]; ring[i] = v0;
-          this.sum[1] += v1 - ring[i + 1]; ring[i + 1] = v1;
-          this.sum[2] += v2 - ring[i + 2]; ring[i + 2] = v2;
-          this.sum[3] += v3 - ring[i + 3]; ring[i + 3] = v3;
-        }
-        this.pos = (this.pos + 1) % this.n;
-        const m = Math.hypot(this.sum[0], this.sum[1]), s = Math.hypot(this.sum[2], this.sum[3]);
+        const m = Math.hypot(this.lps[0](v0), this.lps[1](v1)), s = Math.hypot(this.lps[2](v2), this.lps[3](v3));
         for (const sl of this.slicers) sl.sample(m, s);
         const mn = this.norm(this.agc[0], m), sn = this.norm(this.agc[1], s);
         for (const sl of this.agcSlicers) sl.sample(mn, sn);
@@ -219,7 +189,7 @@
       };
       let body = check(raw);
       if (!body) {
-        // 1 ビットだけ違うなら直す（Dire Wolf の FIX_BITS 1 と同じく、詰め物を外す前の生のビットで。弱い電波で 1 ビットだけ崩れることが多い）
+        // 1 ビットだけ違うなら直す（詰め物を外す前の生のビットで。弱い電波で 1 ビットだけ崩れることが多い）
         const r = raw.slice();
         for (let i = 0; i < r.length && !body; i++) {
           r[i] ^= 1;
