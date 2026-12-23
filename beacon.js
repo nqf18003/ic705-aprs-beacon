@@ -311,9 +311,9 @@ function showPlaces() {
 }
 
 // ---- 4. 送り方: 周波数とモードを合わせて、あとで戻す ----
-// レピーターの一覧 REPEATERS は repeaters.js（全国の 430 MHz。2026-12-17）
-// 前の版は一覧の番号で選んだ局を覚えていた。その版の 14 局の並び（覚えた番号をコールサインに直すため）
-const OLD_REP_ORDER = ['JP3YIC', 'JP3YIH', 'JP2YDV', 'JP3YHJ', 'JP3YHH', 'JR3VG', 'JP3YID', 'JP3YIN', 'JR3VH', 'JP3YHT', 'JP3YDH', 'JP3YEN', 'JP3YHX', 'JP3YIB'];
+// レピーターの一覧 REPEATERS（repeaters.js）は 2026-12-23 に外した（元のデータの作者に利用の許可をお願いするまで）。
+// 一覧を読み込んでいないときは空にし、レピーターは無線機の DR モードで選んでもらう
+const REP_LIST = typeof REPEATERS === 'undefined' ? [] : REPEATERS;
 // APRS の周波数（2026-12-20 ユーザーの依頼で選べるように。前は 144.660 MHz に決め打ち）。
 // 送信設定の #aprsFreq（一覧）か、「その他」なら #aprsFreqOther（MHz）。localStorage の aprsMhz に "144.660" の形で覚える
 const APRS_MHZ_MIN = 144, APRS_MHZ_MAX = 148;
@@ -360,7 +360,7 @@ function distKm(lat1, lon1, lat2, lon2) {
   return 6371 * 2 * Math.asin(Math.sqrt(a));
 }
 function nearRepeaters(lat, lon) {
-  return REPEATERS.map((rep, i) => ({ i, rep, km: distKm(lat, lon, rep[5], rep[6]) }))
+  return REP_LIST.map((rep, i) => ({ i, rep, km: distKm(lat, lon, rep[5], rep[6]) }))
     .sort((a, b) => (b.rep[4] - a.rep[4]) || (a.km - b.km));
 }
 const FAR_KM = 60;   // これより遠ければ「近くに一覧の局がない」
@@ -381,7 +381,7 @@ function pickNearRepeater(lat, lon) {
 
 function chosenRepeater() {
   const i = $('rep').value;
-  return i === '' ? null : REPEATERS.find((r) => r[0] === i) || null;
+  return i === '' ? null : REP_LIST.find((r) => r[0] === i) || null;
 }
 
 // 送る前の周波数などを覚えて、送る用に合わせる。戻す情報（合わせなかったときは null）か、{ err }
@@ -391,7 +391,7 @@ async function tuneFor(dprs) {
   if (dprs && !rep) {
     // 本体で選んだ局のまま。DV になっているかだけ見る
     const m = await radio.readMode();
-    if (m && m[0] !== DV) return { err: L('無線機が DV モードではありません（DR モードでレピーターを選ぶか、レピーターを一覧から選ぶ）', 'The radio is not in DV mode (select a repeater in DR mode, or choose a repeater from the list)') };
+    if (m && m[0] !== DV) return { err: L('無線機が DV モードではありません（無線機の DR モードでレピーターを選んでから送信してください。「切り替え」が「固定」のときは、ほかに変えてください）', 'The radio is not in DV mode (select a repeater in DR mode on the radio before sending; if Switching is set to Lock, choose another option)') };
     return null;
   }
   await mainBand();
@@ -1090,7 +1090,7 @@ function init() {
   // 4. 送り方
   // 地域ごとにまとめて出す（地域の順は repeaters.js の並び）
   const groups = new Map();
-  for (const r of REPEATERS) { if (!groups.has(r[7])) groups.set(r[7], []); groups.get(r[7]).push(r); }
+  for (const r of REP_LIST) { if (!groups.has(r[7])) groups.set(r[7], []); groups.get(r[7]).push(r); }
   for (const [area, list] of groups) {
     const g = document.createElement('optgroup');
     g.label = area;
@@ -1098,9 +1098,9 @@ function init() {
     $('rep').appendChild(g);
   }
   $('rep').appendChild(new Option(L('本体の今の設定のまま（DR モードで選んだ局）', 'As currently set on the radio (repeater selected in DR mode)'), ''));
-  { const v = load('rep', null);   // 前の版の番号なら、コールサインに直す
-    if (v !== null && /^\d+$/.test(v)) save('rep', OLD_REP_ORDER[Number(v)] || ''); }
   for (const k of ['kind', 'rep']) { $(k).value = load(k, $(k).value); }
+  if ($('rep').selectedIndex < 0) $('rep').value = '';   // 前に選んだ局が一覧に無い → 本体の設定のまま
+  $('nearRow').hidden = !REP_LIST.length;
   // 前の版のチェック（autoTune）を外していた人は「切り替えない」に
   $('tuneMode').value = load('tuneMode', load('autoTune', '1') === '0' ? 'off' : 'swap');
   const showKind = () => { $('dprsBox').hidden = !isDprs(); preview(); };

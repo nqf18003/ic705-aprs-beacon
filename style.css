@@ -31,7 +31,7 @@ input[type=text] { width: 100%; }
 .env .ok::marker { content: '○ '; color: var(--ok); }
 .env .ng::marker { content: '× '; color: var(--ng); }
 .txWarn { background: var(--tx); color: #fff; font-size: 1.15rem; font-weight: bold; border-radius: 8px; padding: 12px; margin: 12px 0; }
-.txWarn[hidden] { display: none; }
+.txWarn[hidden], .row[hidden] { display: none; }
 body.txing { box-shadow: inset 0 0 0 4px var(--tx); }
 fieldset.spot { border: 1px solid #8884; border-radius: 6px; margin: 8px 0; padding: 4px 10px; }
 fieldset.spot legend { padding: 0 4px; }
