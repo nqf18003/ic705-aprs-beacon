@@ -1,7 +1,7 @@
 // オフライン対応（Service Worker）。このページのファイルだけを端末の中に取っておき、
 // インターネットにつながらないときはそれを使う。外のサイトへは何も送らない・何も取りに行かない。
 // 版を上げたら CACHE の名前も html の版に合わせて変える（古い取り置きを消すため）。html は css・js を ?v=版 で読むが、取り置きは ?v を見ずに使う。
-const CACHE = 'ic705aprs-2026-12-23-3';
+const CACHE = 'ic705aprs-2026-12-23-4';
 const FILES = ['./', 'index.html', 'style.css', 'i18n.js', 'aprs.js', 'radio.js', 'aprsparse.js', 'replist.js', 'beacon.js', 'rx.js', 'rxui.js', 'icon.svg', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 const WAIT_NET_MS = 3000; // 通信が遅いとき、これ以上待たずに取っておいた物を使う
 
