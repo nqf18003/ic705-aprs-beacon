@@ -127,6 +127,9 @@ IC-705 には APRS の機能がないので、ページが APRS の音（1200 bp
 - 音の試験: https://nqf18003.github.io/ic705-aprs-beacon/soundtest.html （APRS の音を作って IC-705 に入るかを試す）
 - Android の USB の確かめ: https://nqf18003.github.io/ic705-aprs-beacon/usbcheck.html
 
+## ライセンス
+MIT License（[LICENSE](LICENSE)）
+
 ---
 
 # IC-705 APRS (English)
@@ -145,3 +148,6 @@ Unofficial, not related to Icom. An amateur radio license is required.
 - Radio settings: DATA MOD = USB, USB MOD Level about 8%. On a PC, use Icom USB driver 1.91 or later and choose "IC-705 Serial Port A (CI-V)".
 - Add `?debug` to the URL for a demo radio (no RF).
 - Nothing is sent to outside services. Settings are stored only in this browser (localStorage).
+
+## License
+MIT License ([LICENSE](LICENSE))
