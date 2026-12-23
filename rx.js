@@ -237,7 +237,7 @@
   }
 
   // フィルターの幅（Hz）・長さ（ビット）・窓のなだらかさ。2026-12-23 に実機の録音と雑音入りの試験の音で測って決めた（CLAUDE.md）
-  const FILTER = { lo: 1000, hi: 2400, preBits: 8, preBeta: 2, cut: 650, lpBits: 3, lpBeta: 2 };
+  const FILTER = { lo: 1000, hi: 2400, preBits: 9, preBeta: 1, cut: 650, lpBits: 2.5, lpBeta: 1 };
 
   class AfskDemod {
     // onFrame(bytes) は FCS が合ったフレームごとに呼ぶ（FCS の 2 バイトを除いたもの）

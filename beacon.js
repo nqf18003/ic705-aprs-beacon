@@ -788,8 +788,11 @@ function nextMsgNo() {
 }
 // 受信メッセージ（もとの名前は「やりとり」）: { t, at, dir: 'to'|'from', call, text, no, via, acked, rej, replied }
 const talk = [];
-// ほかの局（「すべて」のときに出す。同じ局は最新の 1 行）: 局 → { call, t, at, pos, status, msg, other, via }
+// ほかの局。どちらも { call, t, at, pos, status, msg, other, by, via }
+// stations = 「局ごとにまとめる」（表示 all）: 局 → 最新の中身を重ねた 1 行。packets = 「すべて表示」（表示 each）: 受信した 1 件ずつ（新しいものが上）
 const stations = new Map();
+const packets = [];
+const LIST_MAX = 300;                                // 覚える・表示する最大の数
 const myCall = () => { const c = APRS.parseCall($('call').value); return c ? APRS.callText(c) : ''; };
 function talkAdd(e) {
   e.t = clock(); e.at = Date.now();
@@ -805,22 +808,23 @@ function rxOnFrame(p) {
   // 自分あてのメッセージは From の行に出るので、ここでは数えない
   if (r.kind === 'msg' && r.to.toUpperCase() === myCall()) return;
   const key = r.kind === 'object' || r.kind === 'item' ? `obj:${r.name}` : r.src;
-  const st = stations.get(key) || { call: r.kind === 'object' || r.kind === 'item' ? r.name : r.src, n: 0 };
-  st.t = clock(); st.at = Date.now(); st.n++;
-  if (r.kind === 'object' || r.kind === 'item') st.by = r.src;
-  if (['pos', 'wx', 'object', 'item'].includes(r.kind)) { st.pos = r; if (r.status) st.status = r.status; }
-  else if (r.kind === 'status') st.status = r.status;
-  else if (r.kind === 'msg') st.msg = `→ ${r.to}: ${r.body}`;
-  else if (r.comment) st.other = r.comment;
+  const now = { call: r.kind === 'object' || r.kind === 'item' ? r.name : r.src, t: clock(), at: Date.now() };
+  if (r.kind === 'object' || r.kind === 'item') now.by = r.src;
+  if (['pos', 'wx', 'object', 'item'].includes(r.kind)) { now.pos = r; if (r.status) now.status = r.status; }
+  else if (r.kind === 'status') now.status = r.status;
+  else if (r.kind === 'msg') now.msg = `→ ${r.to}: ${r.body}`;
+  else if (r.comment) now.other = r.comment;
   // どこを通って来たか（最後に中継したデジピーター。iGate がネットから流したものはその iGate）
   // WIDE2* などはデジピーターの名前ではないので、印の付いた局のうち最後の実際の局を取る
   const used = [...(p.path || [])].filter((x) => x.endsWith('*')).map((x) => x.slice(0, -1));
   const named = used.filter((x) => !/^(WIDE|TRACE|RELAY|TCPIP|qA)/i.test(x));
   const digi = named.length ? `${named[named.length - 1]}*` : used.length ? `${used[used.length - 1]}*` : null;
-  st.via = r.igate ? L(`${r.igate} がネットから`, `from the Internet via ${r.igate}`) : digi ? L(`${digi.slice(0, -1)} 経由`, `via ${digi.slice(0, -1)}`) : L('直接', 'direct');
-  stations.set(key, st);
-  if (stations.size > 300) { const old = [...stations.entries()].sort((a, b) => a[1].at - b[1].at)[0]; stations.delete(old[0]); }
-  if ($('talkView').value === 'all') showTalk();
+  now.via = r.igate ? L(`${r.igate} がネットから`, `from the Internet via ${r.igate}`) : digi ? L(`${digi.slice(0, -1)} 経由`, `via ${digi.slice(0, -1)}`) : L('直接', 'direct');
+  packets.unshift(now);
+  if (packets.length > LIST_MAX) packets.pop();
+  stations.set(key, { ...stations.get(key), ...now });   // 前の中身に、今回来たものだけを上書きする
+  if (stations.size > LIST_MAX) { const old = [...stations.entries()].sort((a, b) => a[1].at - b[1].at)[0]; stations.delete(old[0]); }
+  if ($('talkView').value !== 'mine') showTalk();
 }
 window.rxOnFrame = rxOnFrame;
 
@@ -852,13 +856,13 @@ function stationText(st) {
 
 function showTalk() {
   const box = $('talk');
-  const all = $('talkView') && $('talkView').value === 'all';
+  const view = $('talkView') ? $('talkView').value : 'mine';
   const items = talk.map((e) => ({ at: e.at || 0, e }));
-  if (all) for (const st of stations.values()) items.push({ at: st.at, st });
+  for (const st of view === 'all' ? stations.values() : view === 'each' ? packets : []) items.push({ at: st.at, st });
   if (!items.length) { box.replaceChildren(Object.assign(document.createElement('p'), { className: 'note', textContent: L('まだありません（受信するには「受信開始」）', 'Nothing yet (press "Start RX" to receive)') })); return; }
   items.sort((a, b) => b.at - a.at);
   const cell = (cls, text) => { const c = document.createElement('span'); c.className = cls; c.textContent = text; return c; };
-  box.replaceChildren(...items.slice(0, 150).map(({ e, st }) => {
+  box.replaceChildren(...items.slice(0, LIST_MAX).map(({ e, st }) => {
     if (st) {
       const row = document.createElement('div');
       row.className = 'msg st';
@@ -1219,7 +1223,7 @@ function init() {
   joinCall();   // 読み込んだコールサイン・SSID から #call を作る（見本の文・To の候補も作り直す）
   showTpls();
   // 受信メッセージの表示（自分あてのみ／すべて）
-  $('talkView').value = load('talkView', 'mine') === 'all' ? 'all' : 'mine';
+  $('talkView').value = ['all', 'each'].includes(load('talkView', 'mine')) ? load('talkView', 'mine') : 'mine';
   $('talkView').addEventListener('change', () => { save('talkView', $('talkView').value); showTalk(); });
   $('msgTestBtn').addEventListener('click', () => {
     if (!myCall()) { $('msgState').textContent = L('基本設定にコールサインを入力してください', 'Enter your callsign in Basic settings'); return; }
