@@ -69,13 +69,14 @@
     return Object.keys(wx).length ? wx : null;
   }
 
-  // 位置のあとの文から、向き/速さ・高さを取る（向き/速さは気象局なら風向/風速。どちらもノット。気象の並びの s・g は mph）
+  // 位置のあとの文から、向き/速さ・高さを取る（向き/速さは気象局なら風向/風速）。
+  // 速さはノット。風速は、仕様書の文にはノットとあるが、実際の送る側（weewx など）も aprs.fi も mph なので mph で読む
   function parseExtension(rest, r) {
     let comment = rest;
     const cs = /^(\d{3})\/(\d{3})/.exec(comment);
     if (cs) {
       const a = Number(cs[1]), b = Number(cs[2]);
-      if (r.code === '_') { r.wx = r.wx || {}; r.wx.windDir = a; r.wx.wind = +(b * KT / 3.6).toFixed(1); }
+      if (r.code === '_') { r.wx = r.wx || {}; r.wx.windDir = a; r.wx.wind = +(b * MPH).toFixed(1); }
       else { if (a > 0 && a <= 360) r.course = a % 360; r.speed = Math.round(b * KT); }
       comment = comment.slice(7);
     } else if (/^(\.{3}\/\.{3}| {3}\/ {3})/.test(comment)) comment = comment.slice(7);   // 不明（風速計のない気象局など）
@@ -180,6 +181,7 @@
       const m = /^\}([A-Za-z0-9-]{1,9})>([^,:]+)((?:,[^,:]+)*):([\s\S]*)$/.exec(info);
       if (m) { igate = src; src = m[1].toUpperCase(); dest = m[2]; info = m[4]; }
     }
+    info = info.replace(/[\r\n]+$/, '');   // 終わりの改行（付ける局がある）。残すと、終わりの機種の印を外せない
     const r = { src, kind: 'other', igate };
     const t = info[0];
     if (t === '!' || t === '=') { if (parsePosition(info.slice(1), r)) r.kind = 'pos'; }
