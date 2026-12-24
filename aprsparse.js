@@ -47,11 +47,15 @@
   // ---- 部品 ----
   const num = (s) => (s && /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : null);
 
-  // 気象の並び（c・s・g・t・r・p・P・h・b）。数字でないもの（... や空白）は無し
+  // 頭の気象の並び（g005t046r000…）だけを取り出す（あとの文の文字を取り違えないように）
+  const weatherBlock = (s) => (/^(?:[cgstrpPhbLl#]-?[\d. ]{2,5})+/.exec(s) || [''])[0];
+
+  // 気象の並び（c・s・g・t・r・p・P・h・b）。数字でないもの（... や空白）は無し。
+  // s が風速（mph）なのは、頭の「c 風向 s 風速」だけ。あとの s は 24 時間の雪（インチ）なので読まない
   function parseWeather(w, out) {
     const wx = out || {};
     const get = (re) => { const m = re.exec(w); return m ? Number(m[1]) : null; };
-    const dir = get(/c(\d{3})/), sp = get(/s(\d{3})/), gu = get(/g(\d{3})/), tf = get(/t(-?\d{2,3})/);
+    const dir = get(/^c(\d{3})/), sp = get(/^c[\d. ]{3}s(\d{3})/), gu = get(/g(\d{3})/), tf = get(/t(-?\d{2,3})/);
     const r1 = get(/r(\d{3})/), r24 = get(/p(\d{3})/), rm = get(/P(\d{3})/), hu = get(/h(\d{2})/), ba = get(/b(\d{5})/);
     if (dir != null) wx.windDir = dir;
     if (sp != null) wx.wind = +(sp * MPH).toFixed(1);
@@ -65,21 +69,21 @@
     return Object.keys(wx).length ? wx : null;
   }
 
-  // 位置のあとの文から、向き/速さ・高さを取る（向き/速さは気象局なら風向/風速）
+  // 位置のあとの文から、向き/速さ・高さを取る（向き/速さは気象局なら風向/風速。どちらもノット。気象の並びの s・g は mph）
   function parseExtension(rest, r) {
     let comment = rest;
     const cs = /^(\d{3})\/(\d{3})/.exec(comment);
     if (cs) {
       const a = Number(cs[1]), b = Number(cs[2]);
-      if (r.code === '_') { r.wx = r.wx || {}; r.wx.windDir = a; r.wx.wind = +(b * MPH).toFixed(1); }
+      if (r.code === '_') { r.wx = r.wx || {}; r.wx.windDir = a; r.wx.wind = +(b * KT / 3.6).toFixed(1); }
       else { if (a > 0 && a <= 360) r.course = a % 360; r.speed = Math.round(b * KT); }
       comment = comment.slice(7);
-    } else if (/^(PHG|RNG|DFS)\w{4}/.test(comment)) comment = comment.slice(7);
+    } else if (/^(\.{3}\/\.{3}| {3}\/ {3})/.test(comment)) comment = comment.slice(7);   // 不明（風速計のない気象局など）
+    else if (/^(PHG|RNG|DFS)\w{4}/.test(comment)) comment = comment.slice(7);
     const alt = /\/A=(-?\d{6})/.exec(comment);
     if (alt) { r.alt = Math.round(Number(alt[1]) * FT); comment = comment.replace(alt[0], ''); }
     if (r.code === '_') {
-      // 頭の気象の並び（g005t046r000…）だけを読む（あとの文の文字を取り違えないように）
-      const blk = (/^(?:[cgstrpPhbLl#]-?[\d. ]{2,5})+/.exec(comment) || [''])[0];
+      const blk = weatherBlock(comment);
       r.wx = parseWeather(blk, r.wx || {});
       comment = comment.slice(blk.length);
     }
@@ -104,7 +108,8 @@
     const b91 = (t) => [...t].reduce((v, c) => v * 91 + (c.charCodeAt(0) - 33), 0);
     const lt = s.slice(1, 5), ln = s.slice(5, 9);
     if (/[^!-{]/.test(lt + ln)) return false;
-    r.table = s[0]; r.code = s[9];
+    // 重ね文字の 0〜9 は、圧縮した位置では a〜j で送られる
+    r.table = s[0] >= 'a' ? String(s.charCodeAt(0) - 97) : s[0]; r.code = s[9];
     r.lat = 90 - b91(lt) / 380926; r.lon = -180 + b91(ln) / 190463;
     const c = s.charCodeAt(10), sp = s.charCodeAt(11), t = s.charCodeAt(12);
     if (s[10] !== ' ') {
@@ -187,7 +192,7 @@
       const m = /^\)([^!_]{3,9})([!_])/.exec(info);
       if (m) { r.name = m[1].trim(); r.killed = m[2] === '_'; if (parsePosition(info.slice(m[0].length), r)) r.kind = 'item'; }
     } else if (t === '>') { r.kind = 'status'; r.status = info.slice(1).replace(/^\d{6}z/, '').trim(); }
-    else if (t === '_') { r.kind = 'wx'; r.code = '_'; r.table = '/'; r.wx = parseWeather(info.slice(9)); }
+    else if (t === '_') { r.kind = 'wx'; r.code = '_'; r.table = '/'; r.wx = parseWeather(weatherBlock(info.slice(9))); }
     else if (t === ':' && info[10] === ':') {
       r.kind = 'msg'; r.to = info.slice(1, 10).trim(); r.body = info.slice(11).replace(/\{[A-Za-z0-9]{1,5}(\}.*)?$/, '');
     } else r.comment = info.trim();
