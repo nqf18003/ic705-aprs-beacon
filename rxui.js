@@ -41,6 +41,19 @@ async function rxRestoreInputs() {
   rxFillOut(outs, pick($('rxOut'), outs, load('rxOut', '')), outs.length ? L('前に選んだ出力先（見つかりません）', 'Previously selected output (not found)') : L('前に選んだ出力先', 'Previously selected output'));
 }
 
+// 初めて使うとき、無線機の USB の音を選ぶ（2026-12-24。前は「USB」と付く最初のもので、FTDX10 を選ぶことがあった）。
+// 1. 名前に IC-705（IC-9700）と付くもの 2. 標準の名前「USB Audio CODEC」（IC-9700 は「2-」が付くほう。このパソコン） 3. ほかの USB の音（Android など）。
+// ほかの無線機の名前が付いたものと、FTDX10 などの「USB AUDIO  CODEC」（大文字・空白 2 つ）は選ばない。無ければ undefined
+function rxPickRadio(devs, want9700) {
+  const list = devs.filter((d) => d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications');
+  const inner = (d) => d.label.replace(/^[^(]*\(/, '');
+  const other = (d) => /\b(IC-?\d|FT-?\d|FT-?DX|TS-?\d|TH-?D)/i.test(d.label) || /USB AUDIO  CODEC/.test(d.label);
+  const side = (d) => /^\d+-/.test(inner(d)) === want9700;
+  return list.find((d) => (want9700 ? /IC-?9700/i : /IC-?705/i).test(d.label))
+    || list.find((d) => !other(d) && side(d) && /USB Audio CODEC/.test(d.label))
+    || list.find((d) => !other(d) && side(d) && /usb/i.test(d.label));
+}
+
 async function rxListInputs() {
   rxListed++;
   if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) { log(L('この端末は入力元の一覧を読めません', 'This device cannot list input devices')); return; }
@@ -53,8 +66,7 @@ async function rxListInputs() {
   const key = rxDevKey();
   const want9700 = typeof rigIs9700 === 'function' && rigIs9700();
   const keep = load(key, '');
-  // IC-705 は番号なしの USB、IC-9700 は「2- USB Audio CODEC」（このパソコン）
-  const usb = devs.find((d) => d.deviceId && d.deviceId !== 'default' && /usb/i.test(d.label) && /^2-/.test(d.label.replace(/^[^(]*\(/, '')) === want9700);
+  const usb = rxPickRadio(devs, want9700);
   rxFillIn(devs, devs.some((d) => d.deviceId === keep) ? keep : usb ? usb.deviceId : keep, L('前に選んだ入力元（見つかりません）', 'Previously selected input (not found)'));
   if (!keep && usb) { save(key, usb.deviceId); log(L(`入力元に「${usb.label}」を選びました（ちがえば選び直してください）`, `Selected "${usb.label}" as the input (choose again if wrong)`)); }
   log(L(`入力元 ${devs.length} 個`, `${devs.length} input device(s)`));
