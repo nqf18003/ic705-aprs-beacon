@@ -143,7 +143,7 @@ function fillDevSel(devs, listed) {
 }
 async function useRigAudio() {
   const kind = radio.isIc9700 ? '9700' : '';
-  if (kind === rigAudioKind) return;
+  if (kind === rigAudioKind) { if (typeof rxRestoreInputs === 'function') await rxRestoreInputs(); return; }
   rigAudioKind = kind;
   audio.devId = load(rigKey('devId'), '');
   if (Radio.AudioOut.canPickDevice()) {

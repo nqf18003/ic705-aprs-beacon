@@ -10,38 +10,58 @@ const RX_THREAD = new URL('rxthread.js' + new URL(document.currentScript.src).se
 const RX_LATENCY = 0.5;   // 直接受け取れない端末で、音をためておく長さ（秒）。小さいと、端末が忙しいときに音が消える（2026-12-24）
 const REC_SEC = 30;   // いつも直前の 30 秒を覚えておき、「保存」で WAV にする
 
+// 入力元・モニターの出力先の選択肢を作り、want を選ぶ。覚えているものが無ければ、そのことが分かる項目を出す（黙って既定のマイクで受信しないように。2026-12-24）
+function rxFill(sel, first, devs, want, gone) {
+  sel.replaceChildren(new Option(first, ''));
+  for (const d of devs) {
+    if (!d.deviceId || d.deviceId === 'default') continue;
+    sel.appendChild(new Option(d.label || L(`（名前なし ${d.deviceId.slice(0, 6)}）`, `(no name ${d.deviceId.slice(0, 6)})`), d.deviceId));
+  }
+  if (want && !devs.some((d) => d.deviceId === want)) sel.appendChild(new Option(gone, want));
+  sel.value = want;
+}
+const rxFillIn = (devs, want, gone) => rxFill($('rxDev'), L('既定の入力元', 'Default input'), devs, want, gone);
+const rxFillOut = (devs, want, gone) => rxFill($('rxOut'), L('既定の出力先', 'Default output'), devs, want, gone);
+// 無線機ごとに覚える（APRS のページは rigKey がある。IC-9700 は rxDev.9700）
+const rxDevKey = () => (typeof rigKey === 'function' ? rigKey('rxDev') : 'rxDev');
+let rxListed = 0;   // 一覧を作った回数（待っている間に「入力元の一覧」が押されたら、そちらを優先する）
+
+// 前に選んだ入力元・モニターの出力先を戻す（ページを開いたとき・無線機に接続したとき・USB を抜き差ししたとき。2026-12-24）。
+// マイクの許可は求めない。許可がまだなら機器の名前が分からないので「前に選んだ入力元」と出す
+async function rxRestoreInputs() {
+  if (rx.ctx || rx.starting) return;   // 受信中・準備中は触らない
+  const my = rxListed;
+  let all = [];
+  try { all = await navigator.mediaDevices.enumerateDevices(); } catch (e) { /* 一覧を読めない端末 */ }
+  if (my !== rxListed || rx.ctx || rx.starting) return;
+  const known = (kind) => all.filter((d) => d.kind === kind && d.deviceId && d.label);
+  const ins = known('audioinput'), outs = known('audiooutput');
+  const pick = (sel, devs, keep) => (sel.value && devs.some((d) => d.deviceId === sel.value) ? sel.value : keep);
+  rxFillIn(ins, pick($('rxDev'), ins, load(rxDevKey(), '')), ins.length ? L('前に選んだ入力元（見つかりません）', 'Previously selected input (not found)') : L('前に選んだ入力元', 'Previously selected input'));
+  rxFillOut(outs, pick($('rxOut'), outs, load('rxOut', '')), outs.length ? L('前に選んだ出力先（見つかりません）', 'Previously selected output (not found)') : L('前に選んだ出力先', 'Previously selected output'));
+}
+
 async function rxListInputs() {
+  rxListed++;
   if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) { log(L('この端末は入力元の一覧を読めません', 'This device cannot list input devices')); return; }
   try {
     const s = await navigator.mediaDevices.getUserMedia({ audio: true });
     s.getTracks().forEach((tr) => tr.stop());
   } catch (e) { log(L(`マイクの許可がないので、名前が表示されないことがあります（${e.name}）`, `Without microphone permission, device names may not be shown (${e.name})`)); }
+  rxListed++;
   const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
-  const sel = $('rxDev');
-  // 無線機ごとに覚える（APRS のページは rigKey がある。IC-9700 は rxDev.9700）
-  const key = typeof rigKey === 'function' ? rigKey('rxDev') : 'rxDev';
+  const key = rxDevKey();
   const want9700 = typeof rigIs9700 === 'function' && rigIs9700();
   const keep = load(key, '');
-  sel.replaceChildren(new Option(L('既定の入力元', 'Default input'), ''));
-  for (const d of devs) {
-    if (!d.deviceId || d.deviceId === 'default') continue;
-    sel.appendChild(new Option(d.label || L(`（名前なし ${d.deviceId.slice(0, 6)}）`, `(no name ${d.deviceId.slice(0, 6)})`), d.deviceId));
-  }
   // IC-705 は番号なしの USB、IC-9700 は「2- USB Audio CODEC」（このパソコン）
   const usb = devs.find((d) => d.deviceId && d.deviceId !== 'default' && /usb/i.test(d.label) && /^2-/.test(d.label.replace(/^[^(]*\(/, '')) === want9700);
-  sel.value = devs.some((d) => d.deviceId === keep) ? keep : usb ? usb.deviceId : '';
+  rxFillIn(devs, devs.some((d) => d.deviceId === keep) ? keep : usb ? usb.deviceId : keep, L('前に選んだ入力元（見つかりません）', 'Previously selected input (not found)'));
   if (!keep && usb) { save(key, usb.deviceId); log(L(`入力元に「${usb.label}」を選びました（ちがえば選び直してください）`, `Selected "${usb.label}" as the input (choose again if wrong)`)); }
   log(L(`入力元 ${devs.length} 個`, `${devs.length} input device(s)`));
   // モニターの出し先（パソコンのスピーカーを選ぶ。IC-705 をつなぐと「いつもの出し先」が IC-705 になることがある）
   const outs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audiooutput');
-  const os = $('rxOut');
   const keepOut = load('rxOut', '');
-  os.replaceChildren(new Option(L('既定の出力先', 'Default output'), ''));
-  for (const d of outs) {
-    if (!d.deviceId || d.deviceId === 'default') continue;
-    os.appendChild(new Option(d.label || L(`（名前なし ${d.deviceId.slice(0, 6)}）`, `(no name ${d.deviceId.slice(0, 6)})`), d.deviceId));
-  }
-  os.value = outs.some((d) => d.deviceId === keepOut) ? keepOut : '';
+  rxFillOut(outs, outs.some((d) => d.deviceId === keepOut) ? keepOut : '', '');
   if (devs.some((d) => /usb audio codec/i.test(d.label))) log(L('「USB Audio CODEC」が無線機の受信の音です（無線機が 2 台なら、番号の付いていないほうが IC-705 のことが多い）', '"USB Audio CODEC" is the radio\'s receive audio (with two radios, the one without a number is often the IC-705)'));
 }
 
@@ -343,7 +363,7 @@ function rxDemo() {
 
 function rxInit() {
   $('rxListBtn').addEventListener('click', rxListInputs);
-  $('rxDev').addEventListener('change', () => save(typeof rigKey === 'function' ? rigKey('rxDev') : 'rxDev', $('rxDev').value));
+  $('rxDev').addEventListener('change', () => save(rxDevKey(), $('rxDev').value));
   $('rxStartBtn').addEventListener('click', rxStart);
   $('rxStopBtn').addEventListener('click', () => rxStop(false));
   $('rxDemoBtn').addEventListener('click', rxDemo);
@@ -352,5 +372,9 @@ function rxInit() {
   $('rxOut').addEventListener('change', () => { save('rxOut', $('rxOut').value); rxSetOut(); });
   $('rxStopBtn').disabled = true;
   window.addEventListener('pagehide', () => rxStop(true));
+  if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+    rxRestoreInputs();
+    navigator.mediaDevices.addEventListener('devicechange', rxRestoreInputs);
+  }
 }
 rxInit();
