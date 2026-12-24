@@ -3,9 +3,11 @@
 'use strict';
 
 const rx = { starting: null, ctx: null, stream: null, node: null, demod: null, seen: new Map(), count: 0, meter: null, demo: false,
-  mon: null, ring: null, worker: null, level: 0, total: 0, gap: 0, recWait: null };
+  mon: null, ring: null, worker: null, proc: null, direct: false, level: 0, total: 0, rate: 0, recWait: null,
+  lost: null, lostMs: 0 };
 // 別スレッドの部品（rxthread.js）。このファイルと同じ場所・同じ ?v=版 で読む
 const RX_THREAD = new URL('rxthread.js' + new URL(document.currentScript.src).search, document.currentScript.src).href;
+const RX_LATENCY = 0.5;   // 直接受け取れない端末で、音をためておく長さ（秒）。小さいと、端末が忙しいときに音が消える（2026-12-24）
 const REC_SEC = 30;   // いつも直前の 30 秒を覚えておき、「保存」で WAV にする
 
 async function rxListInputs() {
@@ -86,9 +88,9 @@ function rxFrame(bytes) {
   }
 }
 
-// 音を別スレッドで受けて解読する（rxthread.js）。始められなければ例外を出す
-async function rxThread(ctx, srcNode, mute, cancelled) {
-  if (!ctx.audioWorklet || typeof Worker === 'undefined') throw new Error(L('この端末は未対応', 'not supported on this device'));
+// 解読の係（別スレッド。rxthread.js）を起こす
+async function rxWorker() {
+  if (typeof Worker === 'undefined') throw new Error(L('この端末は未対応', 'not supported on this device'));
   const w = new Worker(RX_THREAD);
   rx.worker = w;
   try {
@@ -97,27 +99,77 @@ async function rxThread(ctx, srcNode, mute, cancelled) {
       w.onmessage = (e) => { if (e.data.k === 'ready') { clearTimeout(timer); ok(); } };
       w.onerror = (e) => { clearTimeout(timer); ng(new Error(e.message || L('読み込みに失敗', 'failed to load'))); };
     });
+  } catch (e) { rxDropWorker(w); throw e; }
+  return w;
+}
+function rxDropWorker(w) { w.terminate(); if (rx.worker === w) rx.worker = null; }
+// 解読の係から届くものを受ける。onAudio は音が届くたびに呼ぶ
+function rxListen(w, onAudio) {
+  w.onmessage = (e) => {
+    if (rx.worker !== w) return;   // 止めたあとに届いたもの
+    const d = e.data;
+    if (d.k === 'level') { rx.level = d.level; rx.total = d.total; rx.rate = d.rate; if (onAudio) onAudio(); }
+    else if (d.k === 'frame') rxFrame(d.bytes);
+    else if (d.k === 'rec' && rx.recWait) { rx.recWait(d.x); rx.recWait = null; }
+  };
+  // 受信の途中で止まったら、気づけるように受信を止めて知らせる
+  w.onerror = (e) => { if (rx.worker === w) { rxStop(true); log(L(`受信の処理が止まりました（${e.message || ''}）。「受信開始」を押し直してください`, `The receiver stopped working (${e.message || ''}). Press "Start RX" again`)); } };
+}
+
+// ブラウザーが受けた音を、AudioContext を通さずに直接読む（2026-12-24。パソコンが忙しくても音が消えない）。
+// Chrome・Edge だけが持つ機能。3 秒待っても音が来なければ例外を出す（rxThread に切り替える）
+const rxCanDirect = () => typeof MediaStreamTrackProcessor !== 'undefined' && typeof Worker !== 'undefined';
+async function rxDirect(track, cancelled) {
+  const w = await rxWorker();
+  if (cancelled()) { rxDropWorker(w); return; }
+  const proc = new MediaStreamTrackProcessor({ track, maxBufferSize: 500 });   // 10 ms × 500 = 約 5 秒分までためられる
+  rx.proc = proc;
+  try {
+    await new Promise((ok, ng) => {
+      const timer = setTimeout(() => ng(new Error(L('音が届かない', 'no audio arrived'))), 3000);
+      let live = false;   // 音が 1 度でも届いたか
+      rxListen(w, () => { live = true; clearTimeout(timer); ok(); });
+      const broke = w.onerror;
+      w.onerror = (e) => { if (live) broke(e); else { clearTimeout(timer); ng(new Error(e.message || '')); } };
+      w.postMessage({ k: 'direct', readable: proc.readable, sec: REC_SEC }, [proc.readable]);
+    });
+    if (rx.worker === w) rx.direct = true;
+  } catch (e) { if (rx.proc === proc) rx.proc = null; rxDropWorker(w); throw e; }
+}
+
+// 直接読めない端末: AudioWorklet で受けて、別スレッドで解読する。始められなければ例外を出す
+async function rxThread(ctx, srcNode, mute, cancelled) {
+  if (!ctx.audioWorklet) throw new Error(L('この端末は未対応', 'not supported on this device'));
+  const w = await rxWorker();
+  try {
     await ctx.audioWorklet.addModule(RX_THREAD);
-    if (cancelled()) { w.terminate(); return; }
+    if (cancelled()) { rxDropWorker(w); return; }
     const node = new AudioWorkletNode(ctx, 'rx-tap', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' });
     const ch = new MessageChannel();
-    w.onmessage = (e) => {
-      if (rx.worker !== w) return;   // 止めたあとに届いたもの
-      const d = e.data;
-      if (d.k === 'level') { rx.level = d.level; rx.total = d.total; rx.gap = d.gap; }
-      else if (d.k === 'frame') rxFrame(d.bytes);
-      else if (d.k === 'rec' && rx.recWait) { rx.recWait(d.x); rx.recWait = null; }
-    };
-    // 受信の途中で止まったら、気づけるように受信を止めて知らせる
-    w.onerror = (e) => { if (rx.worker === w) { rxStop(true); log(L(`受信の処理が止まりました（${e.message || ''}）。「受信開始」を押し直してください`, `The receiver stopped working (${e.message || ''}). Press "Start RX" again`)); } };
+    rxListen(w);
     w.postMessage({ k: 'start', rate: ctx.sampleRate, sec: REC_SEC, port: ch.port1 }, [ch.port1]);
     node.port.postMessage(ch.port2, [ch.port2]);
     rx.node = node;
     srcNode.connect(node); node.connect(mute);
-  } catch (e) {
-    w.terminate();
-    if (rx.worker === w) rx.worker = null;
-    throw e;
+  } catch (e) { rxDropWorker(w); throw e; }
+}
+
+// 消えた音を数える: ブラウザーが受けた長さ（track.stats）と、解読に届いた長さの差。届くまでの遅れは揺れるので、5 秒ごとの一番小さい差で比べる。
+// AudioContext の時計は音が消えると一緒に遅れるので、音の番号では見つけられない（2026-12-24 の受信テストで分かった）。track.stats のない端末では数えない
+function rxCountLost() {
+  const track = rx.stream && rx.stream.getAudioTracks()[0];
+  const got = track && track.stats && track.stats.totalFramesDuration;
+  if (typeof got !== 'number' || !rx.rate || !rx.total) return;
+  const now = Date.now(), diff = got - rx.total / rx.rate * 1000;
+  const c = rx.lost || (rx.lost = { from: now, min: Infinity, base: null, told: 0, toldAt: 0 });
+  c.min = Math.min(c.min, diff);
+  if (now - c.from < 5000) return;
+  if (c.base === null) c.base = c.min;
+  else rx.lostMs = Math.max(rx.lostMs, Math.round(c.min - c.base));
+  c.from = now; c.min = Infinity;
+  if (rx.lostMs - c.told >= 100 && now - c.toldAt >= 60000) {   // 知らせるのは 1 分に 1 回まで
+    log(L(`受信の音が ${((rx.lostMs - c.told) / 1000).toFixed(1)} 秒分消えました（端末が忙しいと起きます。その間の電波は読めないことがあります）`, `${((rx.lostMs - c.told) / 1000).toFixed(1)} s of receive audio was lost (this happens when the device is busy; packets during that time may be missed)`));
+    c.told = rx.lostMs; c.toldAt = now;
   }
 }
 
@@ -154,19 +206,37 @@ async function rxStart() {
     // 入力が切れた（USB が抜けたなど）ら受信を止めて知らせる。別のマイクで始めてしまわないよう、自動では再開しない（2026-12-22）
     const track = stream.getAudioTracks()[0];
     if (track) track.addEventListener('ended', () => { if (rx.stream === stream) rxLost(); });
-    rx.ctx = new AudioContext();
-    if (rx.ctx.state === 'suspended') { try { await rx.ctx.resume(); } catch (e) { /* 無視 */ } }
+    rx.level = 0; rx.total = 0; rx.rate = 0; rx.direct = false; rx.lost = null; rx.lostMs = 0;
+    // モニターの音・直接読めない端末の受信に使う。解読で使うときは、音が消えないようにためを大きくする
+    const open = async (opt) => {
+      rx.ctx = new AudioContext(opt);
+      if (rx.ctx.state === 'suspended') { try { await rx.ctx.resume(); } catch (e) { /* 無視 */ } }
+    };
+    if (rxCanDirect()) {
+      await open();
+      if (cancelled()) return;
+      try { await rxDirect(track, cancelled); }
+      catch (e) {
+        if (cancelled()) return;
+        log(L(`音を直接受け取れないので、別の受け方で受信します（${e.message}）`, `Cannot read the audio directly, so using another way (${e.message})`));
+        const old = rx.ctx; rx.ctx = null;
+        try { await old.close(); } catch (e2) { /* 無視 */ }
+      }
+      if (cancelled()) return;
+    }
+    if (!rx.direct) await open({ latencyHint: RX_LATENCY });
     if (cancelled()) return;
     const srcNode = rx.ctx.createMediaStreamSource(rx.stream);
-    const mute = rx.ctx.createGain();
-    mute.gain.value = 0;   // 聞いた音は鳴らさない（つながないと動かないブラウザーがあるので 0 でつなぐ）
-    mute.connect(rx.ctx.destination);
-    rx.level = 0; rx.total = 0; rx.gap = 0;
-    try { await rxThread(rx.ctx, srcNode, mute, cancelled); }
-    catch (e) {
-      if (cancelled()) return;
-      log(L(`別スレッドで受信できないので、画面と同じスレッドで受信します（${e.message}）`, `Cannot receive in a separate thread, so using the page thread (${e.message})`));
-      rxSameThread(rx.ctx, srcNode, mute);
+    if (!rx.direct) {
+      const mute = rx.ctx.createGain();
+      mute.gain.value = 0;   // 聞いた音は鳴らさない（つながないと動かないブラウザーがあるので 0 でつなぐ）
+      mute.connect(rx.ctx.destination);
+      try { await rxThread(rx.ctx, srcNode, mute, cancelled); }
+      catch (e) {
+        if (cancelled()) return;
+        log(L(`別スレッドで受信できないので、画面と同じスレッドで受信します（${e.message}）`, `Cannot receive in a separate thread, so using the page thread (${e.message})`));
+        rxSameThread(rx.ctx, srcNode, mute);
+      }
     }
     if (cancelled()) return;
     // モニター: 入ってきた音をそのまま鳴らす（チェックのときだけ大きさ 1）
@@ -179,9 +249,10 @@ async function rxStart() {
       const v = Math.sqrt(rx.demod ? rx.demod.level : rx.level);
       $('rxLevel').value = Math.min(1, v * 3);
       $('rxLevelText').textContent = v > 0.0001 ? `${(20 * Math.log10(v)).toFixed(0)} dB` : L('音なし', 'no audio');
+      rxCountLost();
     }, 200);
     const label = rx.stream.getAudioTracks()[0]?.label || '';
-    log(L(`受信を開始しました（${label || '既定の入力元'}・${rx.ctx.sampleRate} Hz）`, `Started receiving (${label || 'default input'}, ${rx.ctx.sampleRate} Hz)`));
+    log(L(`受信を開始しました（${label || '既定の入力元'}・${rx.rate || rx.ctx.sampleRate} Hz）`, `Started receiving (${label || 'default input'}, ${rx.rate || rx.ctx.sampleRate} Hz)`));
     rx.starting = null;
   } catch (e) {
     if (cancelled()) return;   // 準備中に止めた
@@ -202,7 +273,7 @@ async function rxSave() {
   if (!ctx || (!rx.worker && !rx.ring)) { log(L('「受信開始」を押してから保存してください', 'Press "Start RX" before saving')); return; }
   if (rx.recWait) return;   // 受け取り待ち
   const out = rx.worker ? await new Promise((ok) => { rx.recWait = ok; rx.worker.postMessage({ k: 'rec' }); }) : rx.ring.read();
-  const n = out ? out.length : 0, rate = ctx.sampleRate;
+  const n = out ? out.length : 0, rate = rx.rate || ctx.sampleRate;
   if (n < 100) { log(L('まだ音がありません', 'No audio yet')); return; }
   const d = new Date();
   const two = (v) => String(v).padStart(2, '0');
@@ -241,7 +312,7 @@ async function rxStop(quiet) {
   if (rx.node) { rx.node.onaudioprocess = null; try { rx.node.disconnect(); } catch (e) { /* 無視 */ } rx.node = null; }
   if (rx.stream) { rx.stream.getTracks().forEach((tr) => tr.stop()); rx.stream = null; }
   const ctx = rx.ctx;
-  rx.ctx = null; rx.demod = null; rx.ring = null; rx.mon = null;
+  rx.ctx = null; rx.demod = null; rx.ring = null; rx.mon = null; rx.proc = null; rx.direct = false;
   $('rxStartBtn').disabled = false; $('rxStopBtn').disabled = true;
   $('rxLevel').value = 0; $('rxLevelText').textContent = '　';
   if (ctx) { try { await ctx.close(); } catch (e) { /* 無視 */ } }
