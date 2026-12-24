@@ -134,6 +134,8 @@ MIT License（[LICENSE](LICENSE)）
 
 FX.25 の受信は、Stensat Group LLC の仕様書「FX.25 FEC Extension to AX.25 Link Protocol for Amateur Packet Radio」（0.01.06 DRAFT、2006 年）をもとに書きました。目印（Correlation Tag）の値はこの仕様書によるものです。
 
+受信の解読では、[Dire Wolf](https://github.com/wb2osz/direwolf)（WB2OSZ）の考え方を参考にしました。コードは含んでいません。
+
 ---
 
 # IC-705 APRS (English)
@@ -157,3 +159,5 @@ Unofficial, not related to Icom. An amateur radio license is required.
 MIT License ([LICENSE](LICENSE))
 
 FX.25 reception (error correction, receive only) was written from the specification "FX.25 FEC Extension to AX.25 Link Protocol for Amateur Packet Radio" (0.01.06 DRAFT, 2006) by Stensat Group LLC. The correlation tag values come from that document.
+
+The receive decoder was informed by ideas from [Dire Wolf](https://github.com/wb2osz/direwolf) by WB2OSZ. It contains no Dire Wolf code.
