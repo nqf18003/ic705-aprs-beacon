@@ -286,11 +286,35 @@ async function rxStart() {
     const label = rx.stream.getAudioTracks()[0]?.label || '';
     log(L(`受信を開始しました（${label || '既定の入力元'}・${rx.rate || rx.ctx.sampleRate} Hz）`, `Started receiving (${label || 'default input'}, ${rx.rate || rx.ctx.sampleRate} Hz)`));
     rx.starting = null;
+    rxAwake();
   } catch (e) {
     if (cancelled()) return;   // 準備中に止めた
     log(L(`受信を開始できませんでした（${e.name || ''} ${e.message}）${rxErrorHint(e)}`, `Could not start receiving (${e.name || ''} ${e.message})${rxErrorHint(e)}`));
     await rxStop(true);
   }
+}
+
+// 受信中に画面が自動で消えないようにする（「受信中は画面を自動で OFF にしない」。Wake Lock。2026-12-25 ユーザーの希望）。
+// ページが隠れるとブラウザーが勝手に外すので、表に戻ったときにかけ直す。音の試験ページにはチェックがないので何もしない
+let rxWake = null, rxWaking = false;
+const rxWantAwake = () => !!($('rxAwake') && $('rxAwake').checked && rx.ctx && !rx.starting && document.visibilityState === 'visible');
+async function rxAwake() {
+  if (!rxWantAwake()) {
+    const w = rxWake; rxWake = null;
+    if (w) { try { await w.release(); } catch (e) { /* 無視 */ } }
+    return;
+  }
+  if (rxWake || rxWaking || !navigator.wakeLock) return;
+  rxWaking = true;
+  try {
+    const w = await navigator.wakeLock.request('screen');
+    rxWake = w;
+    w.addEventListener('release', () => { if (rxWake === w) rxWake = null; });
+  } catch (e) {
+    if (rxWantAwake()) log(L(`画面を OFF にしない設定が効きませんでした（${e.name}）。電池の節約（省電力）モードを切るか、端末の設定で画面が消えるまでの時間を長くしてください`, `Could not keep the screen on (${e.name}). Turn off battery saver, or set a longer screen timeout on the device`));
+  }
+  rxWaking = false;
+  if (rxWake && !rxWantAwake()) rxAwake();   // 待っている間に受信を止めた・チェックを外した
 }
 
 async function rxSetOut() {
@@ -345,6 +369,7 @@ async function rxStop(quiet) {
   if (rx.stream) { rx.stream.getTracks().forEach((tr) => tr.stop()); rx.stream = null; }
   const ctx = rx.ctx;
   rx.ctx = null; rx.demod = null; rx.ring = null; rx.mon = null; rx.proc = null; rx.direct = false;
+  rxAwake();   // 画面を OFF にしない設定を外す
   $('rxStartBtn').disabled = false; $('rxStopBtn').disabled = true;
   $('rxLevel').value = 0; $('rxLevelText').textContent = '　';
   if (ctx) { try { await ctx.close(); } catch (e) { /* 無視 */ } }
@@ -382,6 +407,15 @@ function rxInit() {
   $('rxSaveBtn').addEventListener('click', rxSave);
   $('rxMon').addEventListener('change', () => { if (rx.mon) rx.mon.gain.value = $('rxMon').checked ? 1 : 0; });
   $('rxOut').addEventListener('change', () => { save('rxOut', $('rxOut').value); rxSetOut(); });
+  if ($('rxAwake')) {
+    $('rxAwake').checked = load('rxAwake', '0') === '1';
+    $('rxAwake').addEventListener('change', () => { save('rxAwake', $('rxAwake').checked ? '1' : '0'); rxAwake(); });
+    document.addEventListener('visibilitychange', rxAwake);
+    if (!navigator.wakeLock) {
+      $('rxAwake').checked = false; $('rxAwake').disabled = true;
+      $('rxAwakeNote').textContent = L('このブラウザーでは使えません。端末の設定で、画面が消えるまでの時間を長くしてください。', 'Not supported by this browser. Set a longer screen timeout on the device.');
+    }
+  }
   $('rxStopBtn').disabled = true;
   window.addEventListener('pagehide', () => rxStop(true));
   if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
