@@ -107,6 +107,7 @@ async function connect() {
     radio.addr = radioAddr();
     setDvUi();
     log(L(`接続しました（${$('baud').value} bps・アドレス ${$('addr').value.toUpperCase()}）`, `Connected (${$('baud').value} bps, address ${$('addr').value.toUpperCase()})`));
+    txFail.now = txFail.msg = null;
     setConnUi(true);
     await checkTxWarn();
     await useRigAudio();
@@ -123,6 +124,7 @@ async function connectDemo(kind, sub144) {
   radio.openDemo(kind, sub144);
   radio.addr = 0xA4;
   if (!dvPort.connected) { dvPort.openDemo(); setDvUi(); }
+  txFail.now = txFail.msg = null;
   setConnUi(true);
   await checkTxWarn();
   await useRigAudio();
@@ -249,6 +251,7 @@ function buildPacket(lat, lon, msgInfo) {
 }
 
 const isDprs = () => $('kind').value === 'dprs';
+const NO_DV = () => L(`方式が D-PRS ですが、DV データに接続していません。送信設定の「DV データ」で${useUsb() ? '「USB で接続」' : '「COM に接続」'}を押すか、方式を APRS にしてください`, `The method is D-PRS but DV data is not connected. Press ${useUsb() ? '"Connect via USB"' : '"Connect COM"'} at "DV data" in TX settings, or change the method to APRS`);
 
 // 画面の欄から文の見本を出す（位置は欄の緯度・経度）
 function preview() {
@@ -380,6 +383,7 @@ function pickNearRepeater(lat, lon) {
   }
   $('rep').value = best.rep.id;
   save('rep', $('rep').value);
+  clearTxFail();
   return best;
 }
 
@@ -408,6 +412,7 @@ function showRepList() {
   const n = repList().length;
   $('nearBtn').hidden = $('repClear').hidden = !n;
   $('repInfo').textContent = n ? L(`${n} 局（${repBook.file}、${repBook.date} に読み込み）`, `${n} repeaters (${repBook.file}, loaded ${repBook.date})`) : L('まだ読み込んでいません', 'Not loaded yet');
+  showTxInfo();
 }
 
 async function loadRepFile(f) {
@@ -566,39 +571,76 @@ async function fixTick() {
   finally { fixing = false; }
 }
 
-// 1 回送る。送れたら true
+// ---- 送信ボタンの横の表示（2026-12-26 ユーザーの依頼。方式が D-PRS のままで送れず、理由が分からなかったため） ----
+// 今の方式・ボタンが押せない理由・送れなかった理由を、位置情報（now）とメッセージ（msg）の両方のボタンの近くに出す
+let lastFail = null;                       // 直前の sendOnce が送れなかった理由 { text, dprs }
+const txFail = { now: null, msg: null };   // それぞれの欄に出している理由（{ text, dprs } か { info }）
+// 送れなかった理由を動作ログに出し、覚える。stop: 自分で止めたときなど（方式の切り替えは勧めない）
+function failTx(line, text, dprs, stop) { log(line); lastFail = { text, dprs: dprs && !stop }; return false; }
+const notSent = (text, dprs) => failTx(L(`送信しませんでした: ${text}`, `Not sent: ${text}`), text, dprs);
+function clearTxFail() { txFail.now = txFail.msg = null; showTxInfo(); }
+function txViaText() {
+  const off = tuneMode() === 'off';
+  if (!isDprs()) return off ? L('APRS・無線機の今の周波数のまま', 'APRS, radio\'s current frequency') : aprsHz() == null ? L('APRS・周波数が未入力', 'APRS, frequency not set') : `APRS ${aprsMhz()} MHz`;
+  const rep = off ? null : chosenRepeater();
+  return rep ? `D-PRS ${rep.id} ${RepList.mhz(rep.hz)} MHz` : L('D-PRS・無線機で選んだ局', 'D-PRS, repeater set on the radio');
+}
+function showTxInfo() {
+  const block = !radio.connected ? L('無線機に接続していません。「無線機」の欄の「接続」を押してください', 'Not connected to the radio. Press "Connect" in the "Radio" section')
+    : !$('txOk').checked ? L('送信許可にチェックがありません。「送信設定・受信設定」の「送信許可」にチェックしてください', '"TX allowed" is not checked. Check it in "TX / RX settings"') : '';
+  for (const k of ['now', 'msg']) {
+    $(`${k}Via`).textContent = txViaText();
+    $(`${k}Via`).classList.toggle('dprs', isDprs());
+    const f = txFail[k], lines = [];
+    if (f) lines.push(f.info || L(`送信できませんでした: ${f.text}`, `Could not send: ${f.text}`));
+    if (block) lines.push(block);
+    $(`${k}WhyText`).textContent = lines.join('\n');
+    $(`${k}Why`).hidden = !lines.length || busy;
+    $(`${k}ToAprs`).hidden = !(f && f.dprs && isDprs());
+  }
+}
+// 方式だけを APRS に変える。送信はしない（もう一度「送信」を押してもらう）
+function switchToAprs(k) {
+  $('kind').value = 'aprs';
+  $('kind').dispatchEvent(new Event('change'));
+  txFail[k] = { info: L('方式を APRS に切り替えました。まだ送信していません。もう一度「送信」を押してください', 'Switched to APRS. Nothing has been sent yet. Press "Send" again') };
+  showTxInfo();
+}
+
+// 1 回送る。送れたら true（送れなかった理由は lastFail）
 // force: true = D-PRS、false = APRS、それ以外（ボタンの押し下げなど）= 4 の「種類」のとおり
 async function sendOnce(force, msgInfo) {
   while (fixing) await sleep(50);   // 固定の確かめ・戻す途中なら終わるまで待つ
-  if (busy || closing) return false;
-  if (!radio.connected) { log(L('送信しませんでした: 無線機に接続していません', 'Not sent: not connected to the radio')); return false; }
+  lastFail = null;
+  if (busy || closing) { lastFail = { text: L('ほかの送信や切り替えの途中です。少し待ってから送信してください', 'Another operation is in progress. Wait a moment and send again') }; return false; }
+  if (!radio.connected) return notSent(L('無線機に接続していません', 'not connected to the radio'));
   busy = true;
   armStop();
   updateButtons();
   let saved = null;
   try {
     const dprs = typeof force === 'boolean' ? force : isDprs();
-    if (dprs && !dvPort.connected) { log(L(`送信しませんでした: D-PRS には送信設定の「DV データ」で${useUsb() ? '「USB で接続」' : '「COM に接続」'}を押して接続してください`, `Not sent: for D-PRS, press ${useUsb() ? '"Connect via USB"' : '"Connect COM"'} at "DV data" in TX settings`)); return false; }
+    if (dprs && !dvPort.connected) return notSent(NO_DV(), true);
     // メッセージは位置が要らないので読まない（APRS は 2026-12-17-3 から、D-PRS は近いレピーターの自動選択をやめた 2026-12-17-13 から）
     const needPos = !msgInfo;
-    const stopped = () => { if (stopReq) log(L('送信する前に止めました', 'Stopped before transmitting')); return stopReq; };
+    const stopped = () => { if (stopReq) { const s = L('送信する前に止めました', 'Stopped before transmitting'); failTx(s, s, dprs, true); } return stopReq; };
     const pos = needPos ? await Promise.race([readPosition(), stopP]) : { note: L('メッセージ', 'Message') };
     if (stopped()) return false;
-    if (pos.err) { log(L(`送信しませんでした: ${pos.err}`, `Not sent: ${pos.err}`)); return false; }
+    if (pos.err) return notSent(pos.err, dprs);
     if (needPos) showPosition(pos);
     const p = buildPacket(pos.lat, pos.lon, msgInfo);
-    if (p.err) { log(L(`送信しませんでした: ${p.err}`, `Not sent: ${p.err}`)); return false; }
+    if (p.err) return notSent(p.err, dprs);
     if (!msgInfo) preview();
 
     // 音の出力先は電波を出す前（周波数を変える前）に確かめる（2026-12-22。前は別の所から音が出て、無線機は音のない電波を出していた）
-    if (!dprs && !await audio.ready()) { log(L('送信しませんでした: 選んだ出力先が見つかりません。無線機の USB を確かめ、「出力先の一覧」を押して選び直してください', 'Not sent: the selected output device was not found. Check the radio\'s USB, press "List outputs" and choose it again')); return false; }
+    if (!dprs && !await audio.ready()) return notSent(L('選んだ出力先が見つかりません。無線機の USB を確かめ、「出力先の一覧」を押して選び直してください', 'the selected output device was not found. Check the radio\'s USB, press "List outputs" and choose it again'));
 
     const t = await tuneFor(dprs);
-    if (t && t.err) { saved = t.restore || null; log(L(`送信しませんでした: ${t.err}`, `Not sent: ${t.err}`)); return false; }
+    if (t && t.err) { saved = t.restore || null; return notSent(t.err, dprs); }
     saved = t;
     if (stopped()) return false;
 
-    if (!$('txOk').checked) { log(L('送信許可が外れたので送信しませんでした', 'Not sent because "TX allowed" was unchecked')); return false; }
+    if (!$('txOk').checked) return notSent(L('送信許可のチェックが外れました', '"TX allowed" was unchecked'), false);
     return dprs ? await transmitDprs(p, pos.note) : await transmit(p, pos.note);
   } finally {
     try { await restoreTune(saved); } catch (e) { log(L(`元に戻す途中で止まりました（${e.message}）`, `Stopped while restoring (${e.message})`)); }
@@ -638,7 +680,7 @@ async function transmit(p, note) {
     await sleep(60);
     ok = true;
   } catch (e) {
-    log(L(`送信の途中で止めました（${e.message}）`, `Stopped during TX (${e.message})`));
+    failTx(L(`送信の途中で止めました（${e.message}）`, `Stopped during TX (${e.message})`), e.message, false);
   } finally {
     clearTimeout(guard);
     audio.stop();
@@ -672,7 +714,7 @@ async function transmitDprs(p, note) {
     throwIfStopped();
     ok = true;
   } catch (e) {
-    log(L(`送信の途中で止めました（${e.message}）`, `Stopped during TX (${e.message})`));
+    failTx(L(`送信の途中で止めました（${e.message}）`, `Stopped during TX (${e.message})`), e.message, true, stopReq);
   } finally {
     await txEnd();
   }
@@ -906,7 +948,7 @@ async function sendMessage(to, text, viaAprs, viaDprs) {
   const shared = sameAll ? nextMsgNo() : null;
   const got = [];
   for (const pl of plans) {
-    if (pl.dprs && !dvPort.connected) { log(L('D-PRS では送信しませんでした: DV データに接続していません', 'Not sent via D-PRS: DV data is not connected')); continue; }
+    if (pl.dprs && !dvPort.connected) { notSent(NO_DV(), true); continue; }
     const no = shared || nextMsgNo();
     $('msgState').textContent = L(`${pl.name} で送信中`, `Sending via ${pl.name}`);
     if (await sendOnce(pl.dprs, APRS.messageInfo(to, pl.text, no))) {
@@ -918,7 +960,8 @@ async function sendMessage(to, text, viaAprs, viaDprs) {
       showTalk();
     }
   }
-  $('msgState').textContent = got.length ? L(`送信しました（${got.join('・')}）`, `Sent (${got.join(', ')})`) : L('送信できませんでした', 'Could not send');
+  $('msgState').textContent = got.length ? L(`送信しました（${got.join('・')}）`, `Sent (${got.join(', ')})`) : '　';
+  if (!got.length) txFail.msg = lastFail;   // 理由はボタンの下に出す（msgSend の終わりの updateButtons で表示）
   if (got.length) {
     $('testLink').href = `https://aprs.fi/?c=message&call=${encodeURIComponent(myCall())}`;
     $('testLinkRow').hidden = false;
@@ -969,6 +1012,7 @@ async function msgSend() {
   const viaDprs = isDprs(), viaAprs = !viaDprs;   // 送信設定の「方式」で送る（2026-12-17）
   if (!/^[A-Z0-9-]{1,9}$/.test(to)) { $('msgState').textContent = L('To にあて先を入力してください（9 文字まで）', 'Enter the addressee in To (up to 9 characters)'); return; }
   if (!myCall()) { $('msgState').textContent = L('基本設定にコールサインを入力してください', 'Enter your callsign in Basic settings'); return; }
+  txFail.msg = null;
   msgRun = true; updateButtons();
   try {
     const text = $('msgText').value.trim();
@@ -1052,6 +1096,7 @@ function updateButtons() {
   $('msgSendBtn').disabled = !can || !idle;
   $('posBtn').disabled = busy;
   showState();
+  showTxInfo();
 }
 
 // ---- はじめに ----
@@ -1157,8 +1202,9 @@ function init() {
   // 前の版のチェック（autoTune）を外していた人は「切り替えない」に
   $('tuneMode').value = load('tuneMode', load('autoTune', '1') === '0' ? 'off' : 'swap');
   const showKind = () => { $('dprsBox').hidden = !isDprs(); preview(); };
-  $('kind').addEventListener('change', () => { save('kind', $('kind').value); showKind(); });
-  $('rep').addEventListener('change', () => save('rep', $('rep').value));
+  $('kind').addEventListener('change', () => { save('kind', $('kind').value); showKind(); clearTxFail(); });
+  $('rep').addEventListener('change', () => { save('rep', $('rep').value); clearTxFail(); });
+  for (const k of ['now', 'msg']) $(`${k}ToAprs`).addEventListener('click', () => switchToAprs(k));
   $('repAck').checked = load('repAck', '0') === '1';
   $('repAck').addEventListener('change', () => save('repAck', $('repAck').checked ? '1' : '0'));
   $('nearBtn').addEventListener('click', async () => {
@@ -1171,6 +1217,7 @@ function init() {
   });
   $('tuneMode').addEventListener('change', () => {
     save('tuneMode', $('tuneMode').value);
+    clearTxFail();
     fixErrAt = 0; fixLastErr = '';
     if ($('tuneMode').value === 'fix') log(L(`${aprsMhz()} MHz・FM-D に固定します（ダイヤルなどを動かしても約 1 秒で戻します）`, `Locking to ${aprsMhz()} MHz FM-D (returns within about 1 s if the dial etc. is moved)`));
   });
@@ -1182,6 +1229,7 @@ function init() {
   showAprsFreq();
   const aprsFreqChanged = () => {
     showAprsFreq();
+    clearTxFail();
     fixErrAt = 0; fixLastErr = '';
     const hz = aprsHz();
     if (hz == null) { if ($('aprsFreq').value !== 'other' || $('aprsFreqOther').value.trim()) log(APRS_FREQ_ERR()); return; }
@@ -1199,6 +1247,7 @@ function init() {
       if (useUsb()) await dvPort.openUsb(dvBaud(), true);
       else await dvPort.open(dvBaud());
       log(L('DV データの COM に接続しました', 'Connected to the DV data COM port'));
+      clearTxFail();
     } catch (e) { log(L(`DV データの COM に接続できませんでした（${e.message}）`, `Could not connect to the DV data COM port (${e.message})`)); await dvPort.close(); }
     setDvUi();
   });
@@ -1210,7 +1259,12 @@ function init() {
   });
   $('nowBtn').addEventListener('click', async () => {
     const dprs = isDprs();
-    if (!await sendOnce()) return;
+    txFail.now = null;
+    if (!await sendOnce()) {
+      txFail.now = lastFail;
+      showTxInfo();
+      return;
+    }
     log(L('位置情報を送信しました', 'Sent position'));
     $('state').textContent = dprs && lastRep ? L(`送信しました・${REP_MARK[lastRep.mark]}`, `Sent, ${REP_MARK[lastRep.mark]}`) : L('送信しました', 'Sent');
   });

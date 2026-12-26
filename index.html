@@ -9,9 +9,9 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="theme-color" content="#16181c">
-<link rel="stylesheet" href="style.css?v=2026-12-26-1">
-<script src="theme.js?v=2026-12-26-1"></script>
-<script src="i18n.js?v=2026-12-26-1"></script>
+<link rel="stylesheet" href="style.css?v=2026-12-26-2">
+<script src="theme.js?v=2026-12-26-2"></script>
+<script src="i18n.js?v=2026-12-26-2"></script>
 </head>
 <body>
 <main class="wide">
@@ -25,7 +25,7 @@
   </div>
   <!-- 画面の色（2026-12-26 ユーザーの依頼。theme.js）。初めは「暗い」（前からの色） -->
   <div class="row verRow">
-    <p class="note"><span data-en="Version">版</span> 2026-12-26-1</p>
+    <p class="note"><span data-en="Version">版</span> 2026-12-26-2</p>
     <span class="themeBox"><label for="theme" data-en="Colors">画面の色</label>
     <select id="theme"><option value="auto" data-en="Auto (device)">自動（端末）</option><option value="light" data-en="Light">明るい</option><option value="dark" data-en="Dark" selected>暗い</option></select></span>
   </div>
@@ -271,8 +271,11 @@
     </details>
     <div class="row">
       <button id="nowBtn" type="button" class="tx" disabled data-en="Send">送信</button>
+      <span class="txVia" id="nowVia"></span>
       <span class="freq" id="state">　</span>
     </div>
+    <!-- 送信できない理由と直し方（2026-12-26 ユーザーの依頼。beacon.js の showTxInfo） -->
+    <div class="txWhy" id="nowWhy" role="status" hidden><span id="nowWhyText"></span><button id="nowToAprs" type="button" data-en="Switch to APRS" hidden>APRS に切り替える</button></div>
     <pre id="pkt" class="pkt dbg" data-en="(The packet to send appears once callsign and position are set)">（コールサインと位置情報がそろうと、送信するパケットが表示されます）</pre>
   </details>
 
@@ -287,8 +290,11 @@
     <datalist id="msgToList"><option value="APRS2SOTA"></option></datalist>
     <div class="row">
       <button id="msgSendBtn" type="button" class="tx" disabled data-en="Send">送信</button>
+      <span class="txVia" id="msgVia"></span>
       <span class="note" id="msgState">　</span>
     </div>
+    <!-- 送信できない理由と直し方（2026-12-26 ユーザーの依頼。beacon.js の showTxInfo） -->
+    <div class="txWhy" id="msgWhy" role="status" hidden><span id="msgWhyText"></span><button id="msgToAprs" type="button" data-en="Switch to APRS" hidden>APRS に切り替える</button></div>
     <p class="note" id="testLinkRow" hidden><a id="testLink" href="#" target="_blank" rel="noopener" data-en="Messages on aprs.fi">aprs.fi のメッセージ</a><span data-en=" (takes 1–2 minutes to arrive)">（反映まで 1〜2 分）</span></p>
     <!-- 定型文は別に開け閉めできる（2026-12-19 ユーザーの希望。2 列のとき受信メッセージの一覧を広く取れるように。開け閉めは open.tplBox に覚える） -->
     <details class="sec sub" id="tplBox" open>
@@ -317,12 +323,12 @@
   </div>
 </main>
 <script>applyLang();</script>
-<script src="aprs.js?v=2026-12-26-1"></script>
-<script src="radio.js?v=2026-12-26-1"></script>
-<script src="aprsparse.js?v=2026-12-26-1"></script>
-<script src="replist.js?v=2026-12-26-1"></script>
-<script src="beacon.js?v=2026-12-26-1"></script>
-<script src="rx.js?v=2026-12-26-1"></script>
-<script src="rxui.js?v=2026-12-26-1"></script>
+<script src="aprs.js?v=2026-12-26-2"></script>
+<script src="radio.js?v=2026-12-26-2"></script>
+<script src="aprsparse.js?v=2026-12-26-2"></script>
+<script src="replist.js?v=2026-12-26-2"></script>
+<script src="beacon.js?v=2026-12-26-2"></script>
+<script src="rx.js?v=2026-12-26-2"></script>
+<script src="rxui.js?v=2026-12-26-2"></script>
 </body>
 </html>

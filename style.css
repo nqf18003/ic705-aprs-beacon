@@ -100,6 +100,13 @@ main.wide .titleRow { justify-content: space-between; flex-wrap: nowrap; margin:
 main.wide .titleRow h1 { margin: 0; }
 main.wide .titleRow + .note { margin: 0 0 4px; }
 main.wide #lang { width: auto; }
+/* 送信ボタンの横: 今の方式（D-PRS は色を変える）。その下: 送信できない理由（2026-12-26） */
+main.wide .txVia { font-size: 0.875rem; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; color: var(--fg2); }
+main.wide .txVia.dprs { border-color: var(--ng); color: var(--ng); font-weight: bold; }
+main.wide .txWhy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; padding: 8px 12px; border-left: 4px solid var(--ng); border-radius: 6px; background: var(--inset); font-size: 0.875rem; line-height: 1.6; }
+main.wide .txWhy[hidden] { display: none; }
+main.wide .txWhy > span { flex: 1 1 14em; white-space: pre-line; }
+main.wide .txWhy > button { flex: none; }
 /* 版と画面の色の切り替え（2026-12-26） */
 main.wide .verRow { justify-content: space-between; margin: 4px 0 0; }
 main.wide .themeBox { display: flex; align-items: center; gap: 8px; }
