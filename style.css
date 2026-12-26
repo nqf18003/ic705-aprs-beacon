@@ -1,6 +1,16 @@
 :root {
   --bg: #16181c; --fg: #e8e8e8; --fg2: #a8adb5; --card: #22252b; --line: #3a3f47;
   --accent: #4ea1ff; --tx: #d9534f; --ok: #5cb85c; --ng: #e0a03a;
+  --ctl: #2d3138; --txbtn: #4a2423; --inset: #111317; --line2: #2a2e35; --ph: #7d838c;
+}
+:root[data-theme="dark"] { color-scheme: dark; }
+/* 明るい色（2026-12-26 ユーザーの依頼）。theme.js が <html data-theme="light"> を付けたときだけ。
+   theme.js を読まないページ（音の試験・usbcheck）は暗い色のまま */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #eef1f4; --fg: #111820; --fg2: #56616d; --card: #ffffff; --line: #b9c2cc;
+  --accent: #1a5fb4; --tx: #c62828; --ok: #1e7d32; --ng: #9a5b00;
+  --ctl: #f3f5f8; --txbtn: #fde3e1; --inset: #eef1f5; --line2: #d5dbe1; --ph: #626c77;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, sans-serif; }
@@ -14,16 +24,16 @@ summary { cursor: pointer; font-weight: bold; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
 .grid { display: grid; grid-template-columns: max-content 1fr; gap: 8px 10px; align-items: center; }
 button, select, input[type=text] {
-  font: inherit; color: var(--fg); background: #2d3138; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px;
+  font: inherit; color: var(--fg); background: var(--ctl); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px;
 }
 button { cursor: pointer; }
 button:disabled { opacity: 0.45; cursor: default; }
 button.tx { border-color: var(--tx); }
-button.tx:not(:disabled) { background: #4a2423; }
+button.tx:not(:disabled) { background: var(--txbtn); }
 button.big { font-size: 1.3rem; padding: 14px 28px; width: 100%; }
 input[type=text] { width: 100%; }
 #addr { width: 3.5em; }
-.pkt, .log { background: #111317; border-radius: 6px; padding: 8px; white-space: pre-wrap; word-break: break-all; font: 0.85rem/1.4 ui-monospace, monospace; }
+.pkt, .log { background: var(--inset); border-radius: 6px; padding: 8px; white-space: pre-wrap; word-break: break-all; font: 0.85rem/1.4 ui-monospace, monospace; }
 .log { max-height: 14em; overflow: auto; color: var(--fg2); }
 .freq { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
 .check { display: block; margin: 8px 0; }
@@ -36,8 +46,8 @@ body.txing { box-shadow: inset 0 0 0 4px var(--tx); }
 fieldset.spot { border: 1px solid #8884; border-radius: 6px; margin: 8px 0; padding: 4px 10px; }
 fieldset.spot legend { padding: 0 4px; }
 /* 横長の画面: 左に 1〜6、右に登頂記録・メッセージ・やりとり（2026-12-17）。狭い画面は 1 → 右の欄 → 2〜6 の順に 1 列 */
-.talk { background: #111317; border-radius: 6px; padding: 6px 8px; max-height: 22em; overflow: auto; font-size: 0.9rem; }
-.talk .msg { display: grid; grid-template-columns: max-content max-content max-content 1fr; gap: 0 8px; padding: 4px 0; border-bottom: 1px solid #2a2e35; }
+.talk { background: var(--inset); border-radius: 6px; padding: 6px 8px; max-height: 22em; overflow: auto; font-size: 0.9rem; }
+.talk .msg { display: grid; grid-template-columns: max-content max-content max-content 1fr; gap: 0 8px; padding: 4px 0; border-bottom: 1px solid var(--line2); }
 .talk .msg:last-child { border-bottom: 0; }
 .talk .t { color: var(--fg2); font-variant-numeric: tabular-nums; }
 .talk .dir { font-weight: bold; }
@@ -66,7 +76,7 @@ fieldset.spot legend { padding: 0 4px; }
 body:not(.debug) .dbg { display: none !important; }
 body.debug .nodbg { display: none !important; }
 .lastlog { margin: 12px 0 0; padding: 6px 10px; background: var(--card); border-radius: 8px; color: var(--fg2); font-size: 0.85rem; min-height: 1.5em; }
-section .lastlog, details.sec .lastlog { background: #111317; margin-top: 8px; overflow-wrap: anywhere; }
+section .lastlog, details.sec .lastlog { background: var(--inset); margin-top: 8px; overflow-wrap: anywhere; }
 /* 1〜3 は折り畳める（2026-12-17）。見出しを押すと開け閉めする */
 details.sec > summary { list-style: none; display: flex; align-items: center; gap: 6px; }
 details.sec > summary::-webkit-details-marker { display: none; }
@@ -90,6 +100,10 @@ main.wide .titleRow { justify-content: space-between; flex-wrap: nowrap; margin:
 main.wide .titleRow h1 { margin: 0; }
 main.wide .titleRow + .note { margin: 0 0 4px; }
 main.wide #lang { width: auto; }
+/* 版と画面の色の切り替え（2026-12-26） */
+main.wide .verRow { justify-content: space-between; margin: 4px 0 0; }
+main.wide .themeBox { display: flex; align-items: center; gap: 8px; }
+main.wide #theme { width: auto; }
 main.wide .titleTools { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
 main.wide a { color: var(--accent); }
 main.wide #guideLink { white-space: nowrap; }
@@ -123,7 +137,7 @@ main.wide input[type=checkbox] { flex: none; width: 1.15rem; height: 1.15rem; ma
 main.wide #callBase, main.wide #addr, main.wide #comment, main.wide #lat, main.wide #lon, main.wide #msgTo, main.wide #msgText,
 main.wide .tplUse, main.wide .talk .call, main.wide .talk .body, main.wide .pkt, main.wide .log { font-family: var(--mono); }
 main.wide .talk .st .body { font-family: inherit; }
-main.wide ::placeholder { font-family: system-ui, sans-serif; color: #7d838c; }
+main.wide ::placeholder { font-family: system-ui, sans-serif; color: var(--ph); }
 /* 周波数は大きく読みやすく。送信の状態（#state）はふつうの文字 */
 main.wide #freq { font-size: 1.25rem; font-weight: bold; font-family: var(--mono); }
 main.wide #state { font-size: 1rem; }
